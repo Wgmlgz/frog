@@ -2,6 +2,17 @@
 <resources>
     <string name="all_lights_widget_label">Lights</string>
     <string name="all_lights_widget_description">Toggle all Frog lights</string>
+    <string name="all_gates_widget_label">Gates</string>
+    <string name="all_gates_widget_title">Open all gates</string>
+    <string name="all_gates_widget_description">Open all saved gates for the signed-in Intelpark account</string>
+    <string name="all_gates_widget_confirm_title">Open all gates?</string>
+    <plurals name="all_gates_widget_confirm_count">
+        <item quantity="one">Send an opening command to %d saved gate?</item>
+        <item quantity="other">Send opening commands to %d saved gates?</item>
+    </plurals>
+    <string name="all_gates_widget_sending">Sending opening commands…</string>
+    <string name="all_gates_widget_result">Intelpark accepted %1$d of %2$d opening commands.</string>
+    <string name="all_gates_widget_unavailable">Could not read or control the saved gates. Check Intelpark in Frog.</string>
     <string name="lamp_toggle_widget_description">Toggle one Frog lamp</string>
     <string name="tv_power_widget_description">TV power and open Frog</string>
     <string name="tv_volume_widget_description">TV volume controls</string>

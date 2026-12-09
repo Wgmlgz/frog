@@ -1,6 +1,10 @@
 use crate::{
     cloud::{SavedXiaomiAccount, XiaomiAccountView},
-    devices::{bedside_lamp::LampConfig, tv::TvConfig},
+    devices::{
+        bedside_lamp::LampConfig,
+        gate::{GateSettings, IntelparkAccount},
+        tv::TvConfig,
+    },
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -19,6 +23,8 @@ pub(crate) struct AppConfig {
     version: u32,
     #[serde(default)]
     pub(crate) xiaomi_accounts: Vec<SavedXiaomiAccount>,
+    #[serde(default)]
+    pub(crate) intelpark: Option<IntelparkAccount>,
     pub(crate) devices: Vec<DeviceEntry>,
 }
 
@@ -27,6 +33,7 @@ impl Default for AppConfig {
         Self {
             version: VERSION,
             xiaomi_accounts: Vec::new(),
+            intelpark: None,
             devices: Vec::new(),
         }
     }
@@ -45,6 +52,7 @@ pub(crate) enum DeviceSettings {
     Tv(TvConfig),
     BedsideLamp(LampConfig),
     ColorBulb(LampConfig),
+    Gate(GateSettings),
 }
 
 #[derive(Serialize)]
@@ -62,6 +70,7 @@ impl From<&DeviceEntry> for DeviceSummary {
             DeviceSettings::Tv(settings) => ("tv", settings.tv_ip.clone()),
             DeviceSettings::BedsideLamp(settings) => ("bedside_lamp", settings.ip.clone()),
             DeviceSettings::ColorBulb(settings) => ("color_bulb", settings.ip.clone()),
+            DeviceSettings::Gate(settings) => ("gate", settings.property.clone()),
         };
         Self {
             id: device.id.clone(),
@@ -139,6 +148,10 @@ fn validate(config: &AppConfig) -> Result<(), String> {
             return Err("Xiaomi account sessions must be complete and unique".into());
         }
     }
+    if let Some(account) = &config.intelpark {
+        account.validate()?;
+    }
+    let mut gates = std::collections::HashSet::new();
     for device in &config.devices {
         if Uuid::parse_str(&device.id).is_err() || !ids.insert(&device.id) {
             return Err("Device IDs must be unique UUIDs".into());
@@ -150,6 +163,12 @@ fn validate(config: &AppConfig) -> Result<(), String> {
             DeviceSettings::Tv(settings) => settings.validate()?,
             DeviceSettings::BedsideLamp(settings) => settings.validate()?,
             DeviceSettings::ColorBulb(settings) => settings.validate()?,
+            DeviceSettings::Gate(settings) => {
+                settings.validate()?;
+                if !gates.insert((&settings.phone, settings.gate_id)) {
+                    return Err("Intelpark gate devices must be unique".into());
+                }
+            }
         }
     }
     Ok(())
@@ -232,6 +251,16 @@ pub(crate) fn list_xiaomi_accounts(app: AppHandle) -> Result<Vec<XiaomiAccountVi
         .collect())
 }
 
+#[tauri::command]
+pub(crate) fn remove_xiaomi_account(app: AppHandle, user_id: String) -> Result<(), String> {
+    update(&app, |store| {
+        let index = store.xiaomi_accounts.iter().position(|account| account.user_id == user_id)
+            .ok_or("Saved Xiaomi account not found")?;
+        store.xiaomi_accounts.remove(index);
+        Ok(())
+    })
+}
+
 pub(crate) fn save_xiaomi_account(
     app: &AppHandle,
     account: SavedXiaomiAccount,
@@ -257,6 +286,23 @@ pub(crate) fn list_devices(app: AppHandle) -> Result<Vec<DeviceSummary>, String>
         .iter()
         .map(DeviceSummary::from)
         .collect())
+}
+
+#[tauri::command]
+pub(crate) fn reorder_device(
+    app: AppHandle,
+    device_id: String,
+    target_id: String,
+) -> Result<Vec<DeviceSummary>, String> {
+    update(&app, |config| {
+        let index = config.devices.iter().position(|device| device.id == device_id)
+            .ok_or("Device not found")?;
+        let target = config.devices.iter().position(|device| device.id == target_id)
+            .ok_or("Destination device not found")?;
+        let device = config.devices.remove(index);
+        config.devices.insert(target, device);
+        Ok(config.devices.iter().map(DeviceSummary::from).collect())
+    })
 }
 
 #[tauri::command]
@@ -297,6 +343,7 @@ pub(crate) fn import_config_from_clipboard(app: AppHandle) -> Result<Vec<DeviceS
     let summaries = imported.devices.iter().map(DeviceSummary::from).collect();
     let _guard = lock().lock().map_err(|e| e.to_string())?;
     write_unlocked(&app, &imported)?;
+    app.state::<crate::devices::gate_media::Media>().clear();
     Ok(summaries)
 }
 
@@ -384,6 +431,7 @@ mod tests {
                 service_token: "session-token".into(),
                 region: "ru".into(),
             }],
+            intelpark: None,
             devices: vec![
                 DeviceEntry {
                     id: Uuid::new_v4().to_string(),
@@ -420,6 +468,7 @@ mod tests {
         let config = AppConfig {
             version: VERSION,
             xiaomi_accounts: Vec::new(),
+            intelpark: None,
             devices: vec![
                 DeviceEntry {
                     id: id.clone(),

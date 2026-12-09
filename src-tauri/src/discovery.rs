@@ -221,11 +221,12 @@ pub(crate) async fn discover_devices(app: AppHandle) -> Result<Vec<Candidate>, S
         let connected: HashSet<_> = existing
             .devices
             .iter()
-            .map(|device| match &device.settings {
-                DeviceSettings::Tv(settings) => ("tv", settings.tv_ip.clone()),
+            .filter_map(|device| match &device.settings {
+                DeviceSettings::Tv(settings) => Some(("tv", settings.tv_ip.clone())),
                 DeviceSettings::BedsideLamp(settings) | DeviceSettings::ColorBulb(settings) => {
-                    ("xiaomi_miio", settings.ip.clone())
+                    Some(("xiaomi_miio", settings.ip.clone()))
                 }
+                DeviceSettings::Gate(_) => None,
             })
             .collect();
         let lamp_ids: HashSet<_> = existing

@@ -1,3 +1,7 @@
+import { Slider } from '@/components/ui/slider'
+import { Card } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
 import { invoke } from '@tauri-apps/api/core'
 import { Power } from 'lucide-react'
@@ -51,39 +55,36 @@ export default function GlobalLightControls({ lamps, loading }: { lamps: Lamp[];
   })
   const disabled = lamps.length === 0 || action.isPending
 
-  return <section className="panel p-4">
-    <h2 className="mb-1 text-base font-semibold">All lights</h2>
-    <p className="mb-4 text-xs text-[var(--muted-foreground)]">
-      {loading ? 'Loading lamps…' : lamps.length === 0 ? 'Add a lamp on the Devices page to control it here.'
-        : `${lamps.length} ${lamps.length === 1 ? 'lamp' : 'lamps'} · ${onCount} on${available.length < lamps.length ? ` · ${lamps.length - available.length} unavailable` : ''}`}
-    </p>
-    <div className="mb-4 flex items-center justify-between rounded-lg bg-[var(--muted)] px-3 py-2">
-      <span className="text-sm font-medium">Power</span>
-      <button className={`soft-button p-2.5 ${allOn ? 'active' : ''}`} aria-label={allOn ? 'Turn all lamps off' : 'Turn all lamps on'}
+  return <Card asChild className="gap-0 p-4"><section>
+    <div className="mb-3 flex items-start justify-between gap-2">
+      <div>
+        <h2 className="mb-1 text-base font-semibold">All lights</h2>
+        <p className="text-xs text-muted-foreground">
+          {loading ? 'Loading lamps…' : lamps.length === 0 ? 'Add a lamp on the Devices page to control it here.'
+            : `${lamps.length} ${lamps.length === 1 ? 'lamp' : 'lamps'} · ${onCount} on${available.length < lamps.length ? ` · ${lamps.length - available.length} unavailable` : ''}`}
+        </p>
+      </div>
+      <Button variant={allOn ? 'default' : 'outline'} size="icon-sm" aria-pressed={allOn} aria-label={allOn ? 'Turn all lamps off' : 'Turn all lamps on'}
         disabled={disabled} onClick={() => action.mutate({ name: 'set_lamp_power', args: { on: !allOn } })}>
         <Power size={19} />
-      </button>
+      </Button>
     </div>
     <div className="space-y-3">
       <div>
-        <div className="mb-1 flex items-center justify-between text-sm"><span>Brightness</span><span className="mono">{brightness}%</span></div>
-        <input aria-label="All lamps brightness" className="brightness-range w-full" type="range" min="1" max="100"
-          value={brightness} disabled={disabled} onChange={event => setBrightnessDraft(Number(event.target.value))}
-          onPointerUp={event => action.mutate({ name: 'set_lamp_brightness', args: { brightness: Number(event.currentTarget.value) } })}
-          onKeyUp={event => { if (brightnessDraft !== null) action.mutate({ name: 'set_lamp_brightness', args: { brightness: Number(event.currentTarget.value) } }) }} />
+        <div className="mb-1 flex items-center justify-between text-sm"><span>Brightness</span><span className="font-mono">{brightness}%</span></div>
+        <Slider aria-label="All lamps brightness" data-lamp-slider="brightness" min={1} max={100} value={[brightness]} disabled={disabled} onValueChange={([value]) => setBrightnessDraft(value)}
+          onValueCommit={([value]) => action.mutate({ name: 'set_lamp_brightness', args: { brightness: value } })} />
       </div>
       <div>
-        <div className="mb-1 flex items-center justify-between text-sm"><span>Color temperature</span><span className="mono">{temperature} K</span></div>
-        <input aria-label="All lamps color temperature" className="temperature-range w-full" type="range" min="1700" max="6500" step="100"
-          value={temperature} disabled={disabled} onChange={event => setTemperatureDraft(Number(event.target.value))}
-          onPointerUp={event => action.mutate({ name: 'set_lamp_temperature', args: { temperature: Number(event.currentTarget.value) } })}
-          onKeyUp={event => { if (temperatureDraft !== null) action.mutate({ name: 'set_lamp_temperature', args: { temperature: Number(event.currentTarget.value) } }) }} />
+        <div className="mb-1 flex items-center justify-between text-sm"><span>Color temperature</span><span className="font-mono">{temperature} K</span></div>
+        <Slider aria-label="All lamps color temperature" data-lamp-slider="temperature" min={1700} max={6500} step={100} value={[temperature]} disabled={disabled} onValueChange={([value]) => setTemperatureDraft(value)}
+          onValueCommit={([value]) => action.mutate({ name: 'set_lamp_temperature', args: { temperature: value } })} />
       </div>
       <div className="flex items-center justify-between gap-4">
         <span className="text-sm">Color</span>
-        <input aria-label="All lamps color" type="color" value={color} disabled={disabled}
+        <Input className="w-12 cursor-pointer p-1" aria-label="All lamps color" type="color" value={color} disabled={disabled}
           onChange={event => action.mutate({ name: 'set_lamp_rgb', args: { rgb: Number.parseInt(event.target.value.slice(1), 16) } })} />
       </div>
     </div>
-  </section>
+  </section></Card>
 }

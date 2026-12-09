@@ -218,20 +218,32 @@ pub(crate) async fn use_xiaomi_account(
 ) -> Result<LoginStep, String> {
     let sessions = state.cloud.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let saved = config::read(&app)?
-            .xiaomi_accounts
-            .into_iter()
-            .find(|item| item.user_id == user_id)
-            .ok_or("Saved Xiaomi account not found")?;
-        let mut session = CloudSession::from_saved(&saved)?;
-        let step = session.refresh().map_err(|e| {
-            format!("Saved Xiaomi session could not be used: {e}. Sign in again to renew it.")
-        })?;
+        let (session, step) = load_xiaomi_account(&app, &user_id)?;
         *sessions.lock().map_err(|e| e.to_string())? = Some(session);
         Ok(step)
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+fn load_xiaomi_account(app: &AppHandle, user_id: &str) -> Result<(CloudSession, LoginStep), String> {
+    let saved = config::read(app)?
+        .xiaomi_accounts
+        .into_iter()
+        .find(|item| item.user_id == user_id)
+        .ok_or("Saved Xiaomi account not found")?;
+    let mut session = CloudSession::from_saved(&saved)?;
+    let step = session.refresh().map_err(|e| {
+        format!("Saved Xiaomi session could not be used: {e}. Sign in again to renew it.")
+    })?;
+    Ok((session, step))
+}
+
+#[tauri::command]
+pub(crate) async fn check_xiaomi_account(app: AppHandle, user_id: String) -> Result<LoginStep, String> {
+    tauri::async_runtime::spawn_blocking(move || load_xiaomi_account(&app, &user_id).map(|(_, step)| step))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

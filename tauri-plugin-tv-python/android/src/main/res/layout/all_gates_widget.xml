@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/all_gates_widget"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_off"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:padding="6dp">
+    <ImageView
+        android:layout_width="26dp"
+        android:layout_height="26dp"
+        android:src="@drawable/widget_gate"
+        android:importantForAccessibility="no" />
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:gravity="center"
+        android:singleLine="true"
+        android:text="@string/all_gates_widget_label"
+        android:textColor="#F3F4F6"
+        android:textSize="10sp" />
+</LinearLayout>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="40dp"
+    android:minHeight="40dp"
+    android:targetCellWidth="1"
+    android:targetCellHeight="1"
+    android:initialLayout="@layout/all_gates_widget"
+    android:previewLayout="@layout/all_gates_widget"
+    android:description="@string/all_gates_widget_description"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

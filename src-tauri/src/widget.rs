@@ -2,6 +2,7 @@ use crate::{
     config::{self, DeviceSettings},
     devices::{
         bedside_lamp::{self, LampConfig},
+        gate,
         tv::{self, TvConfig},
     },
 };
@@ -28,7 +29,7 @@ fn run(config_path: &str, toggle: bool) -> Result<&'static str, String> {
             DeviceSettings::BedsideLamp(config) | DeviceSettings::ColorBulb(config) => {
                 Some((device.id.as_str(), config))
             }
-            DeviceSettings::Tv(_) => None,
+            DeviceSettings::Tv(_) | DeviceSettings::Gate(_) => None,
         })
         .collect();
     if lamps.is_empty() {
@@ -156,6 +157,37 @@ fn response(env: &mut JNIEnv, result: Result<Value, String>) -> jstring {
 }
 
 #[no_mangle]
+pub extern "system" fn Java_com_wgmlgz_frog_tvpython_GateWidgetNative_gateIds(
+    mut env: JNIEnv,
+    _receiver: JObject,
+    config_path: JString,
+) -> jstring {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let store = config::read_file(Path::new(&jstring(&mut env, config_path)?))?;
+        Ok(json!({"ids": gate::openable_gate_ids(&store)?}))
+    }))
+    .unwrap_or_else(|_| Err("Could not read the saved gates".into()));
+    response(&mut env, result)
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_wgmlgz_frog_tvpython_GateWidgetNative_openGates(
+    mut env: JNIEnv,
+    _receiver: JObject,
+    config_path: JString,
+    confirmed_ids: JString,
+) -> jstring {
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let store = config::read_file(Path::new(&jstring(&mut env, config_path)?))?;
+        let ids: Vec<String> = serde_json::from_str(&jstring(&mut env, confirmed_ids)?)
+            .map_err(|_| "Could not read the confirmed gate list")?;
+        tauri::async_runtime::block_on(gate::open_gates(&store, &ids))
+    }))
+    .unwrap_or_else(|_| Err("Could not send the gate commands".into()));
+    response(&mut env, result)
+}
+
+#[no_mangle]
 pub extern "system" fn Java_com_wgmlgz_frog_tvpython_LampWidgetNative_devices(
     mut env: JNIEnv,
     _receiver: JObject,
@@ -163,11 +195,14 @@ pub extern "system" fn Java_com_wgmlgz_frog_tvpython_LampWidgetNative_devices(
 ) -> jstring {
     let result = catch_unwind(AssertUnwindSafe(|| -> Result<Value, String> {
         let store = store(&jstring(&mut env, config_path)?)?;
-        Ok(json!({"devices":store.devices.iter().map(|device| json!({
-            "id":device.id,"name":device.name,"type":match &device.settings {
-                DeviceSettings::Tv(_) => "tv", _ => "lamp",
-            }
-        })).collect::<Vec<_>>() }))
+        Ok(json!({"devices":store.devices.iter().filter_map(|device| {
+            let kind = match &device.settings {
+                DeviceSettings::Tv(_) => "tv",
+                DeviceSettings::BedsideLamp(_) | DeviceSettings::ColorBulb(_) => "lamp",
+                DeviceSettings::Gate(_) => return None,
+            };
+            Some(json!({"id":device.id,"name":device.name,"type":kind}))
+        }).collect::<Vec<_>>() }))
     }))
     .unwrap_or_else(|_| Err("Could not list widget devices".into()));
     response(&mut env, result)

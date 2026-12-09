@@ -1,26 +1,60 @@
+import ConfirmAction from '@/components/ConfirmAction'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { arrayMove } from '@dnd-kit/sortable'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { invoke } from '@tauri-apps/api/core'
-import { ArrowLeft, ChevronRight, ClipboardCopy, ClipboardPaste, Lightbulb, Plus, Tv2 } from 'lucide-react'
-import { useState } from 'react'
+import { exit, onBackButtonPress, type OnBackButtonPressPayload } from '@tauri-apps/api/app'
+import { invoke, isTauri } from '@tauri-apps/api/core'
+import { ArrowLeft, ChevronRight, ClipboardCopy, ClipboardPaste, Lightbulb, Tv2, UserRound } from 'lucide-react'
+import GateIcon from './devices/gate/GateIcon'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { toast } from 'sonner'
 import BedsideLampPanel from './devices/bedside-lamp/BedsideLampPanel'
 import TvPanel from './devices/tv/TvPanel'
 import GlobalLightControls from './devices/bedside-lamp/GlobalLightControls'
 import AddDeviceWizard from './setup/AddDeviceWizard'
-
-type Device = { id: string; name: string; type: 'tv' | 'bedside_lamp' | 'color_bulb'; address: string }
+import GatePanel from './devices/gate/GatePanel'
+import GateQuickControls from './devices/gate/GateQuickControls'
+import IntelparkSetup from './devices/gate/IntelparkSetup'
+import IntelparkAccount from './devices/gate/IntelparkAccount'
+import XiaomiAccounts from './accounts/XiaomiAccounts'
+import DeviceGrid from './devices/DeviceGrid'
+import { gatesKey } from './devices/gate/intelpark'
+import { isLamp, type Device } from './devices/types'
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
 
 export default function App() {
   const queryClient = useQueryClient()
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [mainGateId, setMainGateId] = useState<string | null>(null)
+  const [deviceOrderDraft, setDeviceOrderDraft] = useState<Device[] | null>(null)
   const [adding, setAdding] = useState(false)
+  const [addingGate, setAddingGate] = useState(false)
+  const [accountPage, setAccountPage] = useState<'intelpark' | 'xiaomi' | null>(null)
   const [page, setPage] = useState<'main' | 'devices' | 'settings'>('main')
-  const devices = useQuery({ queryKey: ['devices'], queryFn: () => invoke<Device[]>('list_devices') })
-  const refresh = () => void queryClient.invalidateQueries({ queryKey: ['devices'] })
+  const devicesKey = ['devices'] as const
+  const devices = useQuery({ queryKey: devicesKey, queryFn: () => invoke<Device[]>('list_devices') })
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: devicesKey })
+  const reorder = useMutation({
+    mutationFn: ({ deviceId, targetId }: { deviceId: string; targetId: string }) =>
+      invoke<Device[]>('reorder_device', { deviceId, targetId }),
+    onMutate: () => queryClient.cancelQueries({ queryKey: devicesKey }),
+    onSuccess: updated => queryClient.setQueryData(devicesKey, updated),
+    onError: error => {
+      refresh()
+      toast.error(message(error))
+    },
+    onSettled: () => setDeviceOrderDraft(null),
+  })
   const remove = useMutation({
     mutationFn: (deviceId: string) => invoke<void>('remove_device', { deviceId }),
-    onSuccess: () => { setSelectedId(null); refresh(); toast.success('Device removed') },
+    onSuccess: () => {
+      setSelectedId(null)
+      refresh()
+      void queryClient.invalidateQueries({ queryKey: gatesKey })
+      toast.success('Device removed')
+    },
     onError: error => toast.error(message(error)),
   })
   const exportConfig = useMutation({
@@ -39,64 +73,116 @@ export default function App() {
     onError: error => toast.error(message(error)),
   })
   const selected = devices.data?.find(device => device.id === selectedId)
+  const gates = devices.data?.filter(device => device.type === 'gate') ?? []
+  const reorderDevice = (deviceId: string, targetId: string) => {
+    const order = devices.data
+    if (!order || reorder.isPending || deviceOrderDraft) return
+    const from = order.findIndex(device => device.id === deviceId)
+    const to = order.findIndex(device => device.id === targetId)
+    if (from < 0 || to < 0) return
+    setDeviceOrderDraft(arrayMove(order, from, to))
+    reorder.mutate({ deviceId, targetId })
+  }
+  const openAccount = () => setAccountPage('intelpark')
+  const back = () => {
+    if (accountPage) {
+      if (accountPage === 'xiaomi') void invoke('cancel_device_setup')
+      setAccountPage(null)
+      return
+    }
+    if (addingGate) { setAddingGate(false); return }
+    setSelectedId(null)
+    setAdding(false)
+    void invoke('cancel_device_setup')
+  }
+  const handleAndroidBack = useEffectEvent(({ canGoBack }: OnBackButtonPressPayload) => {
+    if (document.querySelector('[role="alertdialog"][data-state="open"]')) {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
+    } else if (selected || adding || accountPage) {
+      back()
+    } else if (page !== 'main') {
+      setPage('main')
+    } else if (canGoBack) {
+      window.history.back()
+    } else {
+      void exit(0).catch(error => toast.error(message(error)))
+    }
+  })
+  useEffect(() => {
+    if (!isTauri() || !/Android/i.test(navigator.userAgent)) return
+    const listener = onBackButtonPress(payload => handleAndroidBack(payload))
+      .catch(error => { console.error('Could not register Android Back listener', error) })
+    return () => { void listener.then(handle => handle?.unregister()) }
+  }, [])
   const removeSelected = () => {
-    if (selected && window.confirm(`Remove ${selected.name} from Frog?`)) remove.mutate(selected.id)
+    if (selected) remove.mutate(selected.id)
   }
 
-  return <div className="app-shell px-2.5 py-4">
+  return <main className="app-shell px-2.5 py-4">
     <div className="mx-auto max-w-[560px]">
       <header className="app-header flex items-center gap-3">
-        {(selected || adding) && <button className="soft-button p-2.5" aria-label="Back to devices" onClick={() => { setSelectedId(null); setAdding(false); void invoke('cancel_device_setup') }}><ArrowLeft size={20} /></button>}
-        <div className="flex size-11 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--secondary)] text-[var(--foreground)]"><Lightbulb size={23} strokeWidth={1.8} /></div>
+        {(selected || adding || accountPage) && <Button variant="outline" size="icon-lg" aria-label="Go back" onClick={back}><ArrowLeft /></Button>}
+        {(selected || accountPage || addingGate) && <div className="flex size-11 shrink-0 items-center justify-center rounded-lg border bg-secondary">
+          {selected?.type === 'gate' || accountPage === 'intelpark' || addingGate ? <GateIcon size={22} /> : accountPage === 'xiaomi' ? <UserRound size={22} /> : selected?.type === 'tv' ? <Tv2 size={22} /> : <Lightbulb size={22} />}
+        </div>}
         <div className="min-w-0 flex-1">
-          {!selected && !adding && <p className="text-[11px] font-bold uppercase tracking-[.22em] text-[var(--muted-foreground)]">Frog</p>}
-          <h1 className="truncate text-xl font-semibold tracking-tight">{selected ? selected.name : adding ? 'Add device' : page === 'main' ? 'Main' : page === 'devices' ? 'Devices' : 'Settings'}</h1>
-          {selected && <p className="mono truncate text-[11px] text-[var(--muted-foreground)]">{selected.address}</p>}
+          {!selected && !adding && !accountPage && <p className="text-[11px] font-bold uppercase tracking-[.22em] text-muted-foreground">Frog</p>}
+          <h1 className="truncate text-2xl font-semibold tracking-tight">{accountPage === 'intelpark' ? 'Intelpark' : accountPage === 'xiaomi' ? 'Xiaomi accounts' : addingGate ? 'Add gates' : selected ? selected.name : adding ? 'Add device' : page === 'main' ? 'Main' : page === 'devices' ? 'Devices' : 'Settings'}</h1>
+          {selected && !accountPage && <p className="font-mono truncate text-[11px] text-muted-foreground">{selected.address}</p>}
         </div>
       </header>
 
-      {!selected && !adding && <nav aria-label="Pages" className="tab-bar tab-bar--3">
-        {(['main', 'devices', 'settings'] as const).map(item => <button key={item}
-          className={`tab-button ${page === item ? 'is-active' : ''}`}
-          aria-current={page === item ? 'page' : undefined} onClick={() => setPage(item)}>{item}</button>)}
-      </nav>}
-
-      {selected ? <>
+      {accountPage === 'intelpark' ? <IntelparkAccount /> : accountPage === 'xiaomi' ? <XiaomiAccounts /> : selected ? <>
         {selected.type === 'tv' ? <TvPanel key={selected.id} deviceId={selected.id} onUpdated={refresh} onRemove={removeSelected} isRemoving={remove.isPending} />
+          : selected.type === 'gate' ? <GatePanel key={selected.id} device={selected} onRemove={removeSelected} isRemoving={remove.isPending} onAccount={openAccount} />
           : <BedsideLampPanel key={selected.id} deviceId={selected.id} onUpdated={refresh} onRemove={removeSelected} isRemoving={remove.isPending} />}
-      </> : adding ? <AddDeviceWizard onDone={device => { refresh(); setAdding(false); setSelectedId(device.id); void invoke('cancel_device_setup') }}
-        onCancel={() => { setAdding(false); void invoke('cancel_device_setup') }} /> : page === 'main' ? <>
-        {devices.error && <p className="mb-4 text-sm text-[var(--destructive)]">{message(devices.error)}</p>}
-        <GlobalLightControls lamps={devices.data?.filter(device => device.type !== 'tv') ?? []} loading={devices.isLoading} />
-      </> : page === 'devices' ? <>
-        {devices.error && <p className="mb-4 text-sm text-[var(--destructive)]">{message(devices.error)}</p>}
-        <div className="grid grid-cols-2 gap-3">
-          {devices.data?.map(device => <button key={device.id}
-            className="panel flex min-h-36 flex-col items-start justify-between p-4 text-left transition hover:bg-[var(--accent)]"
-            onClick={() => setSelectedId(device.id)}>
-            <span className="flex w-full items-start justify-between"><span className="flex size-10 items-center justify-center rounded-lg bg-[var(--secondary)]">
-              {device.type === 'tv' ? <Tv2 size={22} /> : <Lightbulb size={22} />}
-            </span><ChevronRight size={18} className="text-[var(--muted-foreground)]" /></span>
-            <span className="min-w-0"><span className="block truncate font-semibold">{device.name}</span>
-              <span className="mono block truncate text-[11px] text-[var(--muted-foreground)]">{device.address}</span></span>
-          </button>)}
-          <button className="panel flex min-h-36 flex-col items-center justify-center gap-2 border-dashed text-sm font-medium transition hover:bg-[var(--accent)]"
-            onClick={() => setAdding(true)}><Plus size={24} /> Add device</button>
-        </div>
-      </> : <>
-        <div className="panel p-5">
-          <h2 className="mb-3 text-sm font-semibold">Move to another controller</h2>
-          <div className="grid grid-cols-2 gap-2">
-            <button className="soft-button flex items-center justify-center gap-2 px-3 py-3 text-sm" disabled={exportConfig.isPending}
-              onClick={() => exportConfig.mutate()}><ClipboardCopy size={17} /> Export to clipboard</button>
-            <button className="soft-button flex items-center justify-center gap-2 px-3 py-3 text-sm" disabled={importConfig.isPending}
-              onClick={() => {
-                if (window.confirm('Replace all devices and credentials with the config on your clipboard?')) importConfig.mutate()
-              }}><ClipboardPaste size={17} /> Import from clipboard</button>
+      </> : addingGate ? <IntelparkSetup onAccount={openAccount} onDone={added => {
+        refresh()
+        setAdding(false)
+        setAddingGate(false)
+        if (added.length === 1) setSelectedId(added[0].id)
+      }} /> : adding ? <AddDeviceWizard onAddGate={() => setAddingGate(true)} onDone={device => { refresh(); setAdding(false); setSelectedId(device.id); void invoke('cancel_device_setup') }}
+        onCancel={() => { setAdding(false); void invoke('cancel_device_setup') }} /> : <Tabs value={page} onValueChange={value => setPage(value as typeof page)} className="gap-4">
+        <TabsList aria-label="Pages" className="grid h-11 w-full grid-cols-3">
+          <TabsTrigger value="main">Main</TabsTrigger>
+          <TabsTrigger value="devices">Devices</TabsTrigger>
+          <TabsTrigger value="settings">Settings</TabsTrigger>
+        </TabsList>
+        <TabsContent value="main">
+          {devices.error && <p className="mb-4 text-sm text-destructive">{message(devices.error)}</p>}
+          <div className="grid auto-rows-fr gap-3 min-[500px]:grid-cols-2">
+            <GlobalLightControls lamps={devices.data?.filter(isLamp) ?? []} loading={devices.isLoading} />
+            <GateQuickControls gates={gates} loading={devices.isLoading} selectedId={mainGateId} onSelect={setMainGateId}
+              onDetails={setSelectedId} onAdd={() => { setAdding(true); setAddingGate(true) }} />
           </div>
-          <p className="mt-3 text-xs leading-5 text-[var(--muted-foreground)]">The exported TOML includes device tokens, Xiaomi account sessions, pairing keys, and SSH private keys. Clear your clipboard after transferring it.</p>
-        </div>
-      </>}
+        </TabsContent>
+        <TabsContent value="devices">
+          {devices.error && <p className="mb-4 text-sm text-destructive">{message(devices.error)}</p>}
+          <DeviceGrid devices={deviceOrderDraft ?? devices.data ?? []} sorting={deviceOrderDraft !== null}
+            onOpen={setSelectedId} onAdd={() => setAdding(true)} onReorder={reorderDevice} />
+        </TabsContent>
+        <TabsContent value="settings" className="space-y-3">
+          <Button variant="outline" className="h-auto bg-card flex w-full items-center justify-start gap-3 p-5 text-left text-sm font-semibold" onClick={openAccount}>
+            <GateIcon size={20} />Intelpark account<ChevronRight size={18} className="ml-auto" />
+          </Button>
+          <Button variant="outline" className="h-auto bg-card flex w-full items-center justify-start gap-3 p-5 text-left text-sm font-semibold"
+            onClick={() => setAccountPage('xiaomi')}>
+            <UserRound size={20} />Xiaomi accounts<ChevronRight size={18} className="ml-auto" />
+          </Button>
+          <Card className="gap-0 p-5">
+            <h2 className="mb-3 text-sm font-semibold">Move to another controller</h2>
+            <div className="grid gap-2 min-[440px]:grid-cols-2">
+              <Button variant="outline" size="lg" disabled={exportConfig.isPending}
+                onClick={() => exportConfig.mutate()}><ClipboardCopy size={17} /> Export to clipboard</Button>
+              <ConfirmAction title="Import controller config?" label="Import config" destructive
+                description="This replaces all devices and credentials with the config on your clipboard." onConfirm={() => importConfig.mutate()}>
+                <Button variant="outline" size="lg" disabled={importConfig.isPending}><ClipboardPaste size={17} /> Import from clipboard</Button>
+              </ConfirmAction>
+            </div>
+            <p className="mt-3 text-xs leading-5 text-muted-foreground">The exported TOML includes device tokens, Xiaomi and Intelpark account sessions, pairing keys, and SSH private keys. Clear your clipboard after transferring it.</p>
+          </Card>
+        </TabsContent>
+      </Tabs>}
     </div>
-  </div>
+  </main>
 }
