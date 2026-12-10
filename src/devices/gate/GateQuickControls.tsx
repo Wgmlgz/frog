@@ -1,4 +1,3 @@
-import ConfirmAction from '@/components/ConfirmAction'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -9,6 +8,8 @@ import type { Device } from '../types'
 import { GateSnapshot } from './GateFeed'
 import GateOpenButton from './GateOpenButton'
 import { intelpark, message, useGate } from './intelpark'
+
+const headerButton = 'h-12 w-full min-w-0 flex-col gap-1 px-0.5 text-[11px] leading-none has-[>svg]:px-0.5'
 
 export default function GateQuickControls({ gates, loading, selectedId, onSelect, onDetails, onAdd }: {
   gates: Device[]; loading: boolean; selectedId: string | null; onSelect: (deviceId: string) => void
@@ -35,22 +36,26 @@ export default function GateQuickControls({ gates, loading, selectedId, onSelect
   })
   const openableIds = targets.data ?? []
 
-  return <Card asChild className="min-w-0 gap-0 p-4"><section aria-label="Gates">
-    <div className="mb-3 flex items-start justify-between gap-2">
+  return <Card asChild className="min-w-0 gap-0 p-3"><section aria-label="Gates">
+    <div className="mb-3 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2">
       <div>
         <h2 className="mb-1 text-base font-semibold">Gates</h2>
         <p className="text-xs text-muted-foreground">
           {loading ? 'Loading gates…' : `${gates.length} ${gates.length === 1 ? 'gate' : 'gates'}`}
         </p>
       </div>
-      {gates.length > 0 && <ConfirmAction title="Open all gates?" label="Open all gates"
-        description={`Send opening commands to ${openableIds.length} saved ${openableIds.length === 1 ? 'gate' : 'gates'} for the signed-in Intelpark account?`}
-        onConfirm={() => openAll.mutate(openableIds)}>
-        <Button size="sm" variant="outline" aria-label="Open all gates"
-          disabled={!openableIds.length || openAll.isPending}>
-          <GateIcon />{openAll.isPending ? 'Sending…' : 'Open all'}
+      {selected && <div className="grid min-w-0 grid-cols-3 gap-1">
+        <GateOpenButton key={selected.id} gate={selected} disabled={!gate.data} compact className={headerButton} />
+        <Button size="sm" variant="outline" className={headerButton} onClick={() => onDetails(selected.id)}>
+          <ChevronRight aria-hidden="true" />
+          <span className="max-w-full truncate">Details</span>
         </Button>
-      </ConfirmAction>}
+        <Button size="sm" variant="outline" className={headerButton} aria-label="Open all gates"
+          disabled={!openableIds.length || openAll.isPending} onClick={() => openAll.mutate(openableIds)}>
+          <GateIcon aria-hidden="true" />
+          <span className="max-w-full truncate">{openAll.isPending ? 'Sending…' : 'Open all'}</span>
+        </Button>
+      </div>}
     </div>
     {selected ? <div className="flex flex-1 flex-col gap-3">
       <div className="grid grid-cols-[minmax(0,1fr)_2.25rem] gap-2">
@@ -71,12 +76,6 @@ export default function GateQuickControls({ gates, loading, selectedId, onSelect
               onClick={() => onSelect(item.id)}><span className="max-w-full truncate">{label}</span></Button>)}
           </div>
         </div>
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <GateOpenButton key={selected.id} gate={selected} disabled={!gate.data} className="px-2 has-[>svg]:px-2" />
-        <Button size="lg" variant="outline" className="px-2 has-[>svg]:px-2" onClick={() => onDetails(selected.id)}>
-          Details <ChevronRight />
-        </Button>
       </div>
     </div> : <div className="my-auto flex flex-col items-center gap-3 py-5 text-muted-foreground">
       <GateIcon className="size-7" aria-hidden="true" />

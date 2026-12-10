@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.pm.PackageManager
 import android.content.ClipboardManager
 import android.content.Context
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.webkit.WebView
 import app.tauri.annotation.Command
@@ -37,6 +38,28 @@ private const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NE
 @TauriPlugin
 class TvPythonPlugin(private val activity: Activity) : Plugin(activity) {
     private val worker = Executors.newSingleThreadExecutor()
+    private val multicastLock by lazy {
+        val wifi = activity.applicationContext.getSystemService(WifiManager::class.java)
+        wifi.createMulticastLock("frog-discovery")
+    }
+
+    @Command
+    @Synchronized
+    fun acquireMulticast(invoke: Invoke) {
+        try {
+            multicastLock.acquire()
+            invoke.resolve()
+        } catch (error: Exception) {
+            invoke.reject(error.message ?: "Could not enable Wi-Fi discovery")
+        }
+    }
+
+    @Command
+    @Synchronized
+    fun releaseMulticast(invoke: Invoke) {
+        if (multicastLock.isHeld) multicastLock.release()
+        invoke.resolve()
+    }
 
     override fun load(webView: WebView) {
         if (Build.VERSION.SDK_INT >= 37 && activity.applicationInfo.targetSdkVersion >= 37 &&

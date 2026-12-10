@@ -7,7 +7,7 @@ mod setup;
 mod widget;
 
 use devices::bedside_lamp;
-use devices::{gate, gate_media, tv};
+use devices::{gate, gate_media, polaris_kettle, tv};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -15,6 +15,7 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
         .manage(gate_media::Media::default())
+        .manage(polaris_kettle::Sessions::default())
         .register_asynchronous_uri_scheme_protocol("gate-media", |context, request, responder| {
             let app = context.app_handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -37,7 +38,10 @@ pub fn run() {
         setup::check_xiaomi_account,
         discovery::discover_devices,
         discovery::probe_device,
+        polaris_kettle::add_polaris_kettle,
+        polaris_kettle::polaris_kettle,
         config::remove_device,
+        config::rename_device,
         config::export_config_to_clipboard,
         config::import_config_from_clipboard,
         setup::finish_manual_lamp,

@@ -1,23 +1,21 @@
 import { DndContext, DragOverlay, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core'
 import { SortableContext, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { GripVertical, Lightbulb, Plus, Tv2 } from 'lucide-react'
+import { Coffee, GripVertical, Lightbulb, Plus, Tv2 } from 'lucide-react'
 import GateIcon from './gate/GateIcon'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Button } from '@/components/ui/button'
 import type { Device } from './types'
 
-const cardClass = 'h-full min-h-32 w-full min-w-0 flex-col items-start justify-between rounded-xl bg-card p-4 text-left'
+const cardClass = 'relative h-16 w-full min-w-0 gap-1.5 rounded-xl bg-card px-2'
+const handleClass = 'absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground'
 
 function DeviceCardContent({ device }: { device: Device }) {
-  const Icon = device.type === 'tv' ? Tv2 : device.type === 'gate' ? GateIcon : Lightbulb
+  const Icon = device.type === 'tv' ? Tv2 : device.type === 'gate' ? GateIcon : device.type === 'polaris_kettle' ? Coffee : Lightbulb
   return <>
-      <span className="flex size-10 items-center justify-center rounded-lg bg-secondary"><Icon /></span>
-      <span className="w-full min-w-0">
-        <span className="block truncate font-semibold">{device.name}</span>
-        <span className="font-mono block truncate text-[11px] text-muted-foreground">{device.address}</span>
-      </span>
+      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-secondary" aria-hidden="true"><Icon /></span>
+      <span className="min-w-0 flex-1 truncate text-center font-semibold" title={device.name}>{device.name}</span>
   </>
 }
 
@@ -28,11 +26,11 @@ function DeviceCard({ device, onOpen, showHandle, sorting }: {
     useSortable({ id: device.id, disabled: !showHandle || sorting })
   return <div ref={setNodeRef} className={isDragging ? 'relative opacity-0' : 'relative'}
     style={{ transform: CSS.Transform.toString(transform), transition }}>
-    <Button variant="outline" className={cardClass} onClick={onOpen}>
+    <Button variant="outline" className={`${cardClass}${showHandle ? ' pr-10' : ''}`} onClick={onOpen}>
       <DeviceCardContent device={device} />
     </Button>
-    {showHandle && <Button variant="ghost" size="icon-lg" ref={setActivatorNodeRef}
-      className="absolute right-2 top-2 touch-none cursor-grab text-muted-foreground active:cursor-grabbing"
+    {showHandle && <Button variant="ghost" size="icon-sm" ref={setActivatorNodeRef}
+      className={`${handleClass} touch-none cursor-grab active:cursor-grabbing`}
       {...attributes} {...listeners} aria-label={`Reorder ${device.name}`} title={`Drag to reorder ${device.name}`}>
       <GripVertical />
     </Button>}
@@ -69,14 +67,14 @@ export default function DeviceGrid({ devices, onOpen, onAdd, onReorder, sorting 
         {devices.map(device => <DeviceCard key={device.id} device={device} showHandle={devices.length > 1} sorting={sorting}
           onOpen={() => onOpen(device.id)} />)}
       </SortableContext>
-      <Button variant="outline" className="h-auto min-h-32 flex-col rounded-xl border-dashed bg-card"
-        onClick={onAdd}><Plus size={24} /> Add device</Button>
+      <Button variant="outline" className="h-16 rounded-xl border-dashed bg-card px-2"
+        onClick={onAdd}><Plus /> Add device</Button>
     </div>
     {createPortal(<DragOverlay className="pointer-events-none">
-      {dragged && <Button asChild variant="outline" className={cardClass}>
+      {dragged && <Button asChild variant="outline" className={`${cardClass} pr-10`}>
         <div aria-hidden="true">
           <DeviceCardContent device={dragged} />
-          <span className="absolute right-2 top-2 grid size-10 place-items-center text-muted-foreground"><GripVertical /></span>
+          <span className={`${handleClass} grid size-8 place-items-center`}><GripVertical /></span>
         </div>
       </Button>}
     </DragOverlay>, document.body)}

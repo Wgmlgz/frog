@@ -18,7 +18,20 @@ struct ClipboardText {
 
 pub struct TvPython<R: Runtime>(PluginHandle<R>);
 
+pub struct MulticastGuard<'a, R: Runtime>(&'a PluginHandle<R>);
+
+impl<R: Runtime> Drop for MulticastGuard<'_, R> {
+    fn drop(&mut self) {
+        let _ = self.0.run_mobile_plugin::<()>("releaseMulticast", ());
+    }
+}
+
 impl<R: Runtime> TvPython<R> {
+    pub fn acquire_multicast(&self) -> Result<MulticastGuard<'_, R>, tauri::plugin::mobile::PluginInvokeError> {
+        self.0.run_mobile_plugin::<()>("acquireMulticast", ())?;
+        Ok(MulticastGuard(&self.0))
+    }
+
     pub fn request(&self, json: &str) -> Result<String, tauri::plugin::mobile::PluginInvokeError> {
         let response: Response = self.0.run_mobile_plugin("request", Request { json })?;
         Ok(response.json)

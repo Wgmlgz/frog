@@ -56,15 +56,19 @@ export default function GlobalLightControls({ lamps, loading }: { lamps: Lamp[];
   const disabled = lamps.length === 0 || action.isPending
 
   return <Card asChild className="gap-0 p-4"><section>
-    <div className="mb-3 flex items-start justify-between gap-2">
-      <div>
+    <div className="mb-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+      <div className="min-w-0">
         <h2 className="mb-1 text-base font-semibold">All lights</h2>
         <p className="text-xs text-muted-foreground">
           {loading ? 'Loading lamps…' : lamps.length === 0 ? 'Add a lamp on the Devices page to control it here.'
             : `${lamps.length} ${lamps.length === 1 ? 'lamp' : 'lamps'} · ${onCount} on${available.length < lamps.length ? ` · ${lamps.length - available.length} unavailable` : ''}`}
         </p>
       </div>
-      <Button variant={allOn ? 'default' : 'outline'} size="icon-sm" aria-pressed={allOn} aria-label={allOn ? 'Turn all lamps off' : 'Turn all lamps on'}
+      <Input className="h-10 w-12 cursor-pointer p-1" aria-label="All lamps color" title="All lamps color"
+        type="color" value={color} disabled={disabled}
+        onChange={event => action.mutate({ name: 'set_lamp_rgb', args: { rgb: Number.parseInt(event.target.value.slice(1), 16) } })} />
+      <Button variant={allOn ? 'default' : 'outline'} size="icon-lg" className="justify-self-end"
+        aria-pressed={allOn} aria-label={allOn ? 'Turn all lamps off' : 'Turn all lamps on'}
         disabled={disabled} onClick={() => action.mutate({ name: 'set_lamp_power', args: { on: !allOn } })}>
         <Power size={19} />
       </Button>
@@ -79,11 +83,6 @@ export default function GlobalLightControls({ lamps, loading }: { lamps: Lamp[];
         <div className="mb-1 flex items-center justify-between text-sm"><span>Color temperature</span><span className="font-mono">{temperature} K</span></div>
         <Slider aria-label="All lamps color temperature" data-lamp-slider="temperature" min={1700} max={6500} step={100} value={[temperature]} disabled={disabled} onValueChange={([value]) => setTemperatureDraft(value)}
           onValueCommit={([value]) => action.mutate({ name: 'set_lamp_temperature', args: { temperature: value } })} />
-      </div>
-      <div className="flex items-center justify-between gap-4">
-        <span className="text-sm">Color</span>
-        <Input className="w-12 cursor-pointer p-1" aria-label="All lamps color" type="color" value={color} disabled={disabled}
-          onChange={event => action.mutate({ name: 'set_lamp_rgb', args: { rgb: Number.parseInt(event.target.value.slice(1), 16) } })} />
       </div>
     </div>
   </section></Card>

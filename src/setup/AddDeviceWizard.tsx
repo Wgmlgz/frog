@@ -6,7 +6,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { invoke } from '@tauri-apps/api/core'
-import { ChevronRight, Lightbulb, RefreshCw, Search, Tv2 } from 'lucide-react'
+import { ChevronRight, Coffee, Lightbulb, RefreshCw, Search, Tv2 } from 'lucide-react'
 import GateIcon from '../devices/gate/GateIcon'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -15,7 +15,8 @@ import type { Device } from '../devices/types'
 import XiaomiSignIn from '../accounts/XiaomiSignIn'
 import { listXiaomiAccounts, xiaomiAccountsKey, type CloudDevice, type XiaomiLoginStep } from '../accounts/xiaomi'
 
-type Candidate = { kind: 'tv' | 'xiaomi_miio'; ip: string; device_id: number | null; name: string }
+type Candidate = { kind: 'tv' | 'xiaomi_miio' | 'polaris_kettle'; ip: string; device_id: number | null; name: string }
+const candidateIcons = { tv: Tv2, xiaomi_miio: Lightbulb, polaris_kettle: Coffee }
 
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
 
@@ -24,6 +25,7 @@ export default function AddDeviceWizard({ onDone, onCancel, onAddGate }: { onDon
   const [name, setName] = useState('')
   const [manualIp, setManualIp] = useState('')
   const [token, setToken] = useState('')
+  const [kettleShare, setKettleShare] = useState('')
   const [rootKey, setRootKey] = useState('')
   const [paired, setPaired] = useState(false)
   const [savedAccountId, setSavedAccountId] = useState('')
@@ -32,7 +34,12 @@ export default function AddDeviceWizard({ onDone, onCancel, onAddGate }: { onDon
   const discovered = useQuery({ queryKey: ['setup-discovery'], queryFn: () => invoke<Candidate[]>('discover_devices'), staleTime: 0 })
   const connected = useQuery({ queryKey: ['devices'], queryFn: () => invoke<Device[]>('list_devices') })
   const accounts = useQuery({ queryKey: xiaomiAccountsKey, queryFn: listXiaomiAccounts })
-  const choose = (candidate: Candidate) => { setSelected(candidate); setName(candidate.kind === 'tv' ? 'LG TV' : candidate.name); setPaired(false) }
+  const choose = (candidate: Candidate) => {
+    setSelected(candidate)
+    setName(candidate.kind === 'tv' ? 'LG TV' : candidate.name)
+    setPaired(false)
+    setKettleShare('')
+  }
   const probe = useMutation({
     mutationFn: () => invoke<Candidate>('probe_device', { ip: manualIp }),
     onSuccess: candidate => choose(candidate),
@@ -59,9 +66,10 @@ export default function AddDeviceWizard({ onDone, onCancel, onAddGate }: { onDon
     onError: error => toast.error(message(error)),
   })
   const finish = useMutation({
-    mutationFn: async (mode: 'tv' | 'cloud' | 'manual') => {
+    mutationFn: async (mode: 'tv' | 'cloud' | 'manual' | 'kettle') => {
       if (!selected) throw new Error('Select a device first')
       if (mode === 'tv') return invoke<Device>('finish_new_tv', { name, ip: selected.ip, rootPrivateKey: rootKey })
+      if (mode === 'kettle') return invoke<Device>('add_polaris_kettle', { name, ip: selected.ip, share: kettleShare })
       if (selected.device_id === null) throw new Error('Xiaomi device ID is missing')
       if (mode === 'cloud') return invoke<Device>('finish_cloud_lamp', { name, ip: selected.ip, deviceId: selected.device_id })
       return invoke<Device>('finish_manual_lamp', { name, ip: selected.ip, deviceId: selected.device_id, token })
@@ -70,6 +78,7 @@ export default function AddDeviceWizard({ onDone, onCancel, onAddGate }: { onDon
     onError: error => toast.error(message(error)),
   })
   const cloudMatch = cloudStep?.status === 'ready' ? cloudStep.devices.find(device => device.did === String(selected?.device_id)) : null
+  const SelectedIcon = selected ? candidateIcons[selected.kind] : null
 
   return <div className="space-y-4">
     {!selected ? <>
@@ -109,12 +118,14 @@ export default function AddDeviceWizard({ onDone, onCancel, onAddGate }: { onDon
         {discovered.isFetching && <p className="text-sm text-muted-foreground">Scanning the local network…</p>}
         {discovered.error && <p className="text-sm text-destructive">{message(discovered.error)}</p>}
         <div className="space-y-2">
-          {discovered.data?.map(candidate => <Button variant="outline" key={`${candidate.kind}:${candidate.ip}`}
+          {discovered.data?.map(candidate => {
+            const Icon = candidateIcons[candidate.kind]
+            return <Button variant="outline" key={`${candidate.kind}:${candidate.ip}`}
             className="h-auto justify-start whitespace-normal flex w-full items-center gap-3 p-3 text-left" onClick={() => choose(candidate)}>
-            {candidate.kind === 'tv' ? <Tv2 size={21} /> : <Lightbulb size={21} />}
+            <Icon size={21} />
             <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{candidate.name}</span>
               <span className="font-mono text-xs text-muted-foreground">{candidate.ip}{candidate.device_id ? ` · ID ${candidate.device_id}` : ''}</span></span>
-          </Button>)}
+          </Button>})}
         </div>
         {discovered.data?.length === 0 && !discovered.isFetching && <p className="text-sm text-muted-foreground">No unconnected devices found. You can retry or enter an address below.</p>}
       </Card>
@@ -128,13 +139,25 @@ export default function AddDeviceWizard({ onDone, onCancel, onAddGate }: { onDon
     </> : <>
       <Button variant="ghost" size="sm" className="text-sm text-muted-foreground hover:text-foreground" onClick={() => setSelected(null)}>← Discovered devices</Button>
       <Card className="gap-0 space-y-4 p-5">
-        <div className="flex items-center gap-3">{selected.kind === 'tv' ? <Tv2 size={22} /> : <Lightbulb size={22} />}
+        <div className="flex items-center gap-3">{SelectedIcon && <SelectedIcon size={22} />}
           <div><h2 className="font-semibold">{selected.name}</h2><p className="font-mono text-xs text-muted-foreground">{selected.ip}</p></div></div>
         <Label className="grid gap-2"><span className="text-xs font-medium">Name in Frog</span>
           <Input className="text-sm" value={name} onChange={event => setName(event.target.value)} /></Label>
       </Card>
 
-      {selected.kind === 'tv' ? <Card className="gap-0 space-y-4 p-5">
+      {selected.kind === 'polaris_kettle' ? <Card className="gap-0 space-y-4 p-5">
+        <p className="text-sm text-muted-foreground">
+          In Polaris IQ Home, open the kettle’s settings, go to Access control, and tap Share device.
+          On the QR screen, tap Share again to copy the link.
+        </p>
+        <Label className="grid gap-2">
+          <span className="text-xs font-medium">Polaris share link or device token</span>
+          <Input type="password" autoComplete="off" spellCheck={false} value={kettleShare}
+            onChange={event => setKettleShare(event.target.value)} />
+        </Label>
+        <Button size="lg" className="w-full" disabled={!kettleShare.trim() || !name.trim() || finish.isPending}
+          onClick={() => finish.mutate('kettle')}>{finish.isPending ? 'Connecting over Wi-Fi…' : 'Connect kettle'}</Button>
+      </Card> : selected.kind === 'tv' ? <Card className="gap-0 space-y-4 p-5">
         <div><h3 className="font-semibold">Pair this TV</h3><p className="mt-1 text-xs leading-5 text-muted-foreground">Press Pair, then accept the prompt on the TV. Frog saves the TV only after pairing succeeds.</p></div>
         <Button size="lg" className="w-full" disabled={pair.isPending} onClick={() => pair.mutate()}>
           {pair.isPending ? 'Waiting for TV approval…' : paired ? 'Pair again' : 'Pair TV'}</Button>

@@ -1,7 +1,7 @@
 export type Device = {
   id: string
   name: string
-  type: 'tv' | 'bedside_lamp' | 'color_bulb' | 'gate'
+  type: 'tv' | 'bedside_lamp' | 'color_bulb' | 'gate' | 'polaris_kettle'
   address: string
 }
 

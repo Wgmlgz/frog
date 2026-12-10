@@ -6,12 +6,14 @@ import { arrayMove } from '@dnd-kit/sortable'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { exit, onBackButtonPress, type OnBackButtonPressPayload } from '@tauri-apps/api/app'
 import { invoke, isTauri } from '@tauri-apps/api/core'
-import { ArrowLeft, ChevronRight, ClipboardCopy, ClipboardPaste, Lightbulb, Tv2, UserRound } from 'lucide-react'
+import { ArrowLeft, ChevronRight, ClipboardCopy, ClipboardPaste, Coffee, Lightbulb, Tv2, UserRound } from 'lucide-react'
 import GateIcon from './devices/gate/GateIcon'
 import { useEffect, useEffectEvent, useState } from 'react'
 import { toast } from 'sonner'
 import BedsideLampPanel from './devices/bedside-lamp/BedsideLampPanel'
 import TvPanel from './devices/tv/TvPanel'
+import PolarisKettlePanel from './devices/polaris-kettle/PolarisKettlePanel'
+import PolarisKettleMonitor from './devices/polaris-kettle/PolarisKettleMonitor'
 import GlobalLightControls from './devices/bedside-lamp/GlobalLightControls'
 import AddDeviceWizard from './setup/AddDeviceWizard'
 import GatePanel from './devices/gate/GatePanel'
@@ -20,6 +22,7 @@ import IntelparkSetup from './devices/gate/IntelparkSetup'
 import IntelparkAccount from './devices/gate/IntelparkAccount'
 import XiaomiAccounts from './accounts/XiaomiAccounts'
 import DeviceGrid from './devices/DeviceGrid'
+import KitchenCard from './devices/KitchenCard'
 import { gatesKey } from './devices/gate/intelpark'
 import { isLamp, type Device } from './devices/types'
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
@@ -119,11 +122,13 @@ export default function App() {
   }
 
   return <main className="app-shell px-2.5 py-4">
+    {devices.data?.filter(device => device.type === 'polaris_kettle').map(device =>
+      <PolarisKettleMonitor key={device.id} deviceId={device.id} selected={device.id === selectedId} />)}
     <div className="mx-auto max-w-[560px]">
       <header className="app-header flex items-center gap-3">
         {(selected || adding || accountPage) && <Button variant="outline" size="icon-lg" aria-label="Go back" onClick={back}><ArrowLeft /></Button>}
         {(selected || accountPage || addingGate) && <div className="flex size-11 shrink-0 items-center justify-center rounded-lg border bg-secondary">
-          {selected?.type === 'gate' || accountPage === 'intelpark' || addingGate ? <GateIcon size={22} /> : accountPage === 'xiaomi' ? <UserRound size={22} /> : selected?.type === 'tv' ? <Tv2 size={22} /> : <Lightbulb size={22} />}
+          {selected?.type === 'gate' || accountPage === 'intelpark' || addingGate ? <GateIcon size={22} /> : accountPage === 'xiaomi' ? <UserRound size={22} /> : selected?.type === 'tv' ? <Tv2 size={22} /> : selected?.type === 'polaris_kettle' ? <Coffee size={22} /> : <Lightbulb size={22} />}
         </div>}
         <div className="min-w-0 flex-1">
           {!selected && !adding && !accountPage && <p className="text-[11px] font-bold uppercase tracking-[.22em] text-muted-foreground">Frog</p>}
@@ -135,6 +140,10 @@ export default function App() {
       {accountPage === 'intelpark' ? <IntelparkAccount /> : accountPage === 'xiaomi' ? <XiaomiAccounts /> : selected ? <>
         {selected.type === 'tv' ? <TvPanel key={selected.id} deviceId={selected.id} onUpdated={refresh} onRemove={removeSelected} isRemoving={remove.isPending} />
           : selected.type === 'gate' ? <GatePanel key={selected.id} device={selected} onRemove={removeSelected} isRemoving={remove.isPending} onAccount={openAccount} />
+          : selected.type === 'polaris_kettle' ? <PolarisKettlePanel key={selected.id} device={selected}
+            onRenamed={updated => queryClient.setQueryData<Device[]>(devicesKey, items =>
+              items?.map(item => item.id === updated.id ? updated : item))}
+            onRemove={removeSelected} isRemoving={remove.isPending} />
           : <BedsideLampPanel key={selected.id} deviceId={selected.id} onUpdated={refresh} onRemove={removeSelected} isRemoving={remove.isPending} />}
       </> : addingGate ? <IntelparkSetup onAccount={openAccount} onDone={added => {
         refresh()
@@ -150,10 +159,11 @@ export default function App() {
         </TabsList>
         <TabsContent value="main">
           {devices.error && <p className="mb-4 text-sm text-destructive">{message(devices.error)}</p>}
-          <div className="grid auto-rows-fr gap-3 min-[500px]:grid-cols-2">
+          <div className="grid items-start gap-3 min-[540px]:grid-cols-2">
             <GlobalLightControls lamps={devices.data?.filter(isLamp) ?? []} loading={devices.isLoading} />
             <GateQuickControls gates={gates} loading={devices.isLoading} selectedId={mainGateId} onSelect={setMainGateId}
               onDetails={setSelectedId} onAdd={() => { setAdding(true); setAddingGate(true) }} />
+            <KitchenCard kettles={devices.data?.filter(device => device.type === 'polaris_kettle') ?? []} onOpen={setSelectedId} />
           </div>
         </TabsContent>
         <TabsContent value="devices">

@@ -3,6 +3,7 @@ use crate::{
     devices::{
         bedside_lamp::LampConfig,
         gate::{GateSettings, IntelparkAccount},
+        polaris_kettle::KettleConfig,
         tv::TvConfig,
     },
 };
@@ -52,6 +53,7 @@ pub(crate) enum DeviceSettings {
     Tv(TvConfig),
     BedsideLamp(LampConfig),
     ColorBulb(LampConfig),
+    PolarisKettle(KettleConfig),
     Gate(GateSettings),
 }
 
@@ -70,6 +72,7 @@ impl From<&DeviceEntry> for DeviceSummary {
             DeviceSettings::Tv(settings) => ("tv", settings.tv_ip.clone()),
             DeviceSettings::BedsideLamp(settings) => ("bedside_lamp", settings.ip.clone()),
             DeviceSettings::ColorBulb(settings) => ("color_bulb", settings.ip.clone()),
+            DeviceSettings::PolarisKettle(settings) => ("polaris_kettle", settings.ip.to_string()),
             DeviceSettings::Gate(settings) => ("gate", settings.property.clone()),
         };
         Self {
@@ -152,6 +155,7 @@ fn validate(config: &AppConfig) -> Result<(), String> {
         account.validate()?;
     }
     let mut gates = std::collections::HashSet::new();
+    let mut kettles = std::collections::HashSet::new();
     for device in &config.devices {
         if Uuid::parse_str(&device.id).is_err() || !ids.insert(&device.id) {
             return Err("Device IDs must be unique UUIDs".into());
@@ -163,6 +167,12 @@ fn validate(config: &AppConfig) -> Result<(), String> {
             DeviceSettings::Tv(settings) => settings.validate()?,
             DeviceSettings::BedsideLamp(settings) => settings.validate()?,
             DeviceSettings::ColorBulb(settings) => settings.validate()?,
+            DeviceSettings::PolarisKettle(settings) => {
+                settings.validate()?;
+                if !kettles.insert(settings.mac.to_ascii_lowercase()) {
+                    return Err("Polaris kettle devices must be unique".into());
+                }
+            }
             DeviceSettings::Gate(settings) => {
                 settings.validate()?;
                 if !gates.insert((&settings.phone, settings.gate_id)) {
@@ -302,6 +312,15 @@ pub(crate) fn reorder_device(
         let device = config.devices.remove(index);
         config.devices.insert(target, device);
         Ok(config.devices.iter().map(DeviceSummary::from).collect())
+    })
+}
+
+#[tauri::command]
+pub(crate) fn rename_device(app: AppHandle, device_id: String, name: String) -> Result<DeviceSummary, String> {
+    update(&app, |config| {
+        let device = config.device_mut(&device_id)?;
+        device.name = name.trim().into();
+        Ok(DeviceSummary::from(&*device))
     })
 }
 

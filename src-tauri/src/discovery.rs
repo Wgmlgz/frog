@@ -1,4 +1,5 @@
 use crate::config::{self, DeviceSettings};
+use crate::devices::polaris_kettle;
 use if_addrs::{get_if_addrs, IfAddr};
 use serde::Serialize;
 use std::{
@@ -160,6 +161,15 @@ fn scan() -> Result<Vec<Candidate>, String> {
     Ok(found)
 }
 
+fn kettle_candidate(device: polaris_kettle::Advertisement) -> Candidate {
+    Candidate {
+        kind: "polaris_kettle",
+        ip: device.ip.to_string(),
+        device_id: None,
+        name: polaris_kettle::name(device.model_id),
+    }
+}
+
 fn probe(ip: Ipv4Addr) -> Result<Candidate, String> {
     let socket = UdpSocket::bind("0.0.0.0:0").map_err(|e| e.to_string())?;
     socket
@@ -205,11 +215,21 @@ fn probe(ip: Ipv4Addr) -> Result<Candidate, String> {
 }
 
 #[tauri::command]
-pub(crate) async fn probe_device(ip: String) -> Result<Candidate, String> {
+pub(crate) async fn probe_device(app: AppHandle, ip: String) -> Result<Candidate, String> {
     let ip = ip
         .parse::<Ipv4Addr>()
         .map_err(|_| "Enter a valid IPv4 address")?;
-    tauri::async_runtime::spawn_blocking(move || probe(ip))
+    tauri::async_runtime::spawn_blocking(move || {
+        std::thread::scope(|scope| {
+            let kettle = scope.spawn(|| polaris_kettle::discover(&app, |device| device.ip == ip, true));
+            let other = probe(ip);
+            match other {
+                Ok(candidate) => Ok(candidate),
+                Err(error) => kettle.join().ok().and_then(Result::ok)
+                    .and_then(|mut devices| devices.pop()).map(kettle_candidate).ok_or(error),
+            }
+        })
+    })
         .await
         .map_err(|e| e.to_string())?
 }
@@ -226,7 +246,7 @@ pub(crate) async fn discover_devices(app: AppHandle) -> Result<Vec<Candidate>, S
                 DeviceSettings::BedsideLamp(settings) | DeviceSettings::ColorBulb(settings) => {
                     Some(("xiaomi_miio", settings.ip.clone()))
                 }
-                DeviceSettings::Gate(_) => None,
+                DeviceSettings::Gate(_) | DeviceSettings::PolarisKettle(_) => None,
             })
             .collect();
         let lamp_ids: HashSet<_> = existing
@@ -237,7 +257,19 @@ pub(crate) async fn discover_devices(app: AppHandle) -> Result<Vec<Candidate>, S
                 _ => None,
             })
             .collect();
-        Ok(scan()?
+        let mut candidates = std::thread::scope(|scope| {
+            let kettles = scope.spawn(|| polaris_kettle::discover(&app, |item| {
+                !existing.devices.iter().any(|entry| matches!(&entry.settings,
+                    DeviceSettings::PolarisKettle(settings) if settings.mac.eq_ignore_ascii_case(&item.mac)))
+            }, false));
+            let mut candidates = scan()?;
+            if let Ok(Ok(kettles)) = kettles.join() {
+                candidates.extend(kettles.into_iter().map(kettle_candidate));
+            }
+            Ok::<_, String>(candidates)
+        })?;
+        candidates.sort_by(|a, b| a.ip.cmp(&b.ip).then(a.kind.cmp(b.kind)));
+        Ok(candidates
             .into_iter()
             .filter(|candidate| {
                 !connected.contains(&(candidate.kind, candidate.ip.clone()))
