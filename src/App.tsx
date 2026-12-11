@@ -1,14 +1,13 @@
 import ConfirmAction from '@/components/ConfirmAction'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { arrayMove } from '@dnd-kit/sortable'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { exit, onBackButtonPress, type OnBackButtonPressPayload } from '@tauri-apps/api/app'
 import { invoke, isTauri } from '@tauri-apps/api/core'
-import { ArrowLeft, ChevronRight, ClipboardCopy, ClipboardPaste, Coffee, Lightbulb, Tv2, UserRound } from 'lucide-react'
+import { ArrowLeft, ChevronRight, ClipboardCopy, ClipboardPaste, Coffee, House, LayoutGrid, Lightbulb, Settings, Tv2, UserRound } from 'lucide-react'
 import GateIcon from './devices/gate/GateIcon'
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import BedsideLampPanel from './devices/bedside-lamp/BedsideLampPanel'
 import TvPanel from './devices/tv/TvPanel'
@@ -27,6 +26,35 @@ import { gatesKey } from './devices/gate/intelpark'
 import { isLamp, type Device } from './devices/types'
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
 
+const pages = [
+  { id: 'main', label: 'Main', icon: House },
+  { id: 'devices', label: 'Devices', icon: LayoutGrid },
+  { id: 'settings', label: 'Settings', icon: Settings },
+] as const
+type Page = (typeof pages)[number]['id']
+
+const workspaceWidth = 'desktop:w-[calc(100%-clamp(3rem,6vw,6rem))] desktop:max-w-7xl desktop:justify-self-center'
+
+function PageNavigation({ page, inDetail, onNavigate }: {
+  page: Page; inDetail: boolean; onNavigate: (page: Page) => void
+}) {
+  return <nav aria-label="Pages" data-detail={inDetail}
+    className="order-1 mb-4 data-[detail=true]:hidden desktop:sticky desktop:top-0 desktop:col-start-1 desktop:row-span-2 desktop:row-start-1 desktop:mb-0 desktop:block desktop:h-screen desktop:overflow-y-auto desktop:border-e desktop:bg-card desktop:px-4 desktop:py-6 desktop:data-[detail=true]:block">
+    <div className="mb-7 hidden items-center gap-3 px-2.5 text-lg font-semibold desktop:flex">
+      <img src="/icon.svg" width="32" height="32" alt="" />
+      <span>Frog</span>
+    </div>
+    <div className="grid min-h-11 grid-cols-3 gap-0.5 rounded-lg bg-muted p-[3px] desktop:grid-cols-1 desktop:gap-1 desktop:bg-transparent desktop:p-0">
+      {pages.map(({ id, label, icon: Icon }) => <button key={id} type="button" data-active={page === id}
+        aria-current={page === id ? inDetail ? 'true' : 'page' : undefined} onClick={() => onNavigate(id)}
+        className="flex items-center justify-center gap-2.5 rounded-md border border-transparent text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring data-[active=true]:border-border data-[active=true]:bg-background data-[active=true]:text-foreground data-[active=true]:shadow-xs desktop:min-h-10.5 desktop:justify-start desktop:px-2.5 desktop:hover:bg-accent desktop:data-[active=true]:bg-accent desktop:data-[active=true]:font-semibold desktop:data-[active=true]:shadow-none">
+        <Icon className="hidden shrink-0 desktop:block" size={18} aria-hidden="true" />
+        {label}
+      </button>)}
+    </div>
+  </nav>
+}
+
 export default function App() {
   const queryClient = useQueryClient()
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -35,7 +63,8 @@ export default function App() {
   const [adding, setAdding] = useState(false)
   const [addingGate, setAddingGate] = useState(false)
   const [accountPage, setAccountPage] = useState<'intelpark' | 'xiaomi' | null>(null)
-  const [page, setPage] = useState<'main' | 'devices' | 'settings'>('main')
+  const [page, setPage] = useState<Page>('main')
+  const heading = useRef<HTMLHeadingElement>(null)
   const devicesKey = ['devices'] as const
   const devices = useQuery({ queryKey: devicesKey, queryFn: () => invoke<Device[]>('list_devices') })
   const refresh = () => void queryClient.invalidateQueries({ queryKey: devicesKey })
@@ -76,6 +105,15 @@ export default function App() {
     onError: error => toast.error(message(error)),
   })
   const selected = devices.data?.find(device => device.id === selectedId)
+  const detail = accountPage ?? (addingGate ? 'add-gates' : adding ? 'add-device' : selected?.id)
+  const route = detail ?? page
+  const previousRoute = useRef(route)
+  useEffect(() => {
+    if (previousRoute.current === route) return
+    previousRoute.current = route
+    heading.current?.focus({ preventScroll: true })
+    window.scrollTo(0, 0)
+  }, [route])
   const gates = devices.data?.filter(device => device.type === 'gate') ?? []
   const reorderDevice = (deviceId: string, targetId: string) => {
     const order = devices.data
@@ -97,6 +135,14 @@ export default function App() {
     setSelectedId(null)
     setAdding(false)
     void invoke('cancel_device_setup')
+  }
+  const navigate = (next: Page) => {
+    if (adding || accountPage === 'xiaomi') void invoke('cancel_device_setup')
+    setAccountPage(null)
+    setSelectedId(null)
+    setAddingGate(false)
+    setAdding(false)
+    setPage(next)
   }
   const handleAndroidBack = useEffectEvent(({ canGoBack }: OnBackButtonPressPayload) => {
     if (document.querySelector('[role="alertdialog"][data-state="open"]')) {
@@ -121,22 +167,30 @@ export default function App() {
     if (selected) remove.mutate(selected.id)
   }
 
-  return <main className="app-shell px-2.5 py-4">
+  const pageTitle = pages.find(item => item.id === page)?.label
+  const title = accountPage === 'intelpark' ? 'Intelpark' : accountPage === 'xiaomi' ? 'Xiaomi accounts'
+    : addingGate ? 'Add gates' : selected ? selected.name : adding ? 'Add device' : pageTitle
+  const wide = !detail ? page !== 'settings' : !accountPage && (selected?.type === 'gate' || selected?.type === 'tv')
+
+  return <div className="min-h-screen px-2.5 pt-[max(1rem,calc(env(safe-area-inset-top,0px)-20px))] pb-[calc(1rem+env(safe-area-inset-bottom,0px))] desktop:p-0">
     {devices.data?.filter(device => device.type === 'polaris_kettle').map(device =>
       <PolarisKettleMonitor key={device.id} deviceId={device.id} selected={device.id === selectedId} />)}
-    <div className="mx-auto max-w-[560px]">
-      <header className="app-header flex items-center gap-3">
+    <div className="mx-auto grid max-w-[560px] desktop:min-h-screen desktop:max-w-none desktop:grid-cols-[clamp(11rem,18vw,14rem)_minmax(0,1fr)] desktop:grid-rows-[auto_1fr]">
+      <PageNavigation page={page} inDetail={!!detail} onNavigate={navigate} />
+      <header className={`mb-3 flex min-h-17 min-w-0 items-center gap-3 desktop:col-start-2 desktop:row-start-1 desktop:mt-6 desktop:mb-4 ${workspaceWidth}`}>
         {(selected || adding || accountPage) && <Button variant="outline" size="icon-lg" aria-label="Go back" onClick={back}><ArrowLeft /></Button>}
         {(selected || accountPage || addingGate) && <div className="flex size-11 shrink-0 items-center justify-center rounded-lg border bg-secondary">
           {selected?.type === 'gate' || accountPage === 'intelpark' || addingGate ? <GateIcon size={22} /> : accountPage === 'xiaomi' ? <UserRound size={22} /> : selected?.type === 'tv' ? <Tv2 size={22} /> : selected?.type === 'polaris_kettle' ? <Coffee size={22} /> : <Lightbulb size={22} />}
         </div>}
         <div className="min-w-0 flex-1">
-          {!selected && !adding && !accountPage && <p className="text-[11px] font-bold uppercase tracking-[.22em] text-muted-foreground">Frog</p>}
-          <h1 className="truncate text-2xl font-semibold tracking-tight">{accountPage === 'intelpark' ? 'Intelpark' : accountPage === 'xiaomi' ? 'Xiaomi accounts' : addingGate ? 'Add gates' : selected ? selected.name : adding ? 'Add device' : page === 'main' ? 'Main' : page === 'devices' ? 'Devices' : 'Settings'}</h1>
+          {!detail && <p className="text-[11px] font-bold uppercase tracking-[.22em] text-muted-foreground desktop:hidden">Frog</p>}
+          <h1 ref={heading} id="page-title" tabIndex={-1} className="truncate text-2xl font-semibold tracking-tight outline-none desktop:text-3xl/none">{title}</h1>
           {selected && !accountPage && <p className="font-mono truncate text-[11px] text-muted-foreground">{selected.address}</p>}
         </div>
       </header>
 
+      <main className={`@container order-2 min-w-0 desktop:col-start-2 desktop:row-start-2 desktop:pb-8 ${workspaceWidth}`} aria-labelledby="page-title">
+      <div className={wide ? undefined : 'desktop:max-w-2xl'}>
       {accountPage === 'intelpark' ? <IntelparkAccount /> : accountPage === 'xiaomi' ? <XiaomiAccounts /> : selected ? <>
         {selected.type === 'tv' ? <TvPanel key={selected.id} deviceId={selected.id} onUpdated={refresh} onRemove={removeSelected} isRemoving={remove.isPending} />
           : selected.type === 'gate' ? <GatePanel key={selected.id} device={selected} onRemove={removeSelected} isRemoving={remove.isPending} onAccount={openAccount} />
@@ -151,27 +205,19 @@ export default function App() {
         setAddingGate(false)
         if (added.length === 1) setSelectedId(added[0].id)
       }} /> : adding ? <AddDeviceWizard onAddGate={() => setAddingGate(true)} onDone={device => { refresh(); setAdding(false); setSelectedId(device.id); void invoke('cancel_device_setup') }}
-        onCancel={() => { setAdding(false); void invoke('cancel_device_setup') }} /> : <Tabs value={page} onValueChange={value => setPage(value as typeof page)} className="gap-4">
-        <TabsList aria-label="Pages" className="grid h-11 w-full grid-cols-3">
-          <TabsTrigger value="main">Main</TabsTrigger>
-          <TabsTrigger value="devices">Devices</TabsTrigger>
-          <TabsTrigger value="settings">Settings</TabsTrigger>
-        </TabsList>
-        <TabsContent value="main">
+        onCancel={() => { setAdding(false); void invoke('cancel_device_setup') }} /> : page === 'main' ? <>
           {devices.error && <p className="mb-4 text-sm text-destructive">{message(devices.error)}</p>}
-          <div className="grid items-start gap-3 min-[540px]:grid-cols-2">
+          <div className="grid items-start gap-3 min-[33.75rem]:grid-cols-2 desktop:grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] desktop:gap-4">
             <GlobalLightControls lamps={devices.data?.filter(isLamp) ?? []} loading={devices.isLoading} />
             <GateQuickControls gates={gates} loading={devices.isLoading} selectedId={mainGateId} onSelect={setMainGateId}
               onDetails={setSelectedId} onAdd={() => { setAdding(true); setAddingGate(true) }} />
             <KitchenCard kettles={devices.data?.filter(device => device.type === 'polaris_kettle') ?? []} onOpen={setSelectedId} />
           </div>
-        </TabsContent>
-        <TabsContent value="devices">
+        </> : page === 'devices' ? <>
           {devices.error && <p className="mb-4 text-sm text-destructive">{message(devices.error)}</p>}
           <DeviceGrid devices={deviceOrderDraft ?? devices.data ?? []} sorting={deviceOrderDraft !== null}
             onOpen={setSelectedId} onAdd={() => setAdding(true)} onReorder={reorderDevice} />
-        </TabsContent>
-        <TabsContent value="settings" className="space-y-3">
+        </> : <div className="space-y-3">
           <Button variant="outline" className="h-auto bg-card flex w-full items-center justify-start gap-3 p-5 text-left text-sm font-semibold" onClick={openAccount}>
             <GateIcon size={20} />Intelpark account<ChevronRight size={18} className="ml-auto" />
           </Button>
@@ -191,8 +237,9 @@ export default function App() {
             </div>
             <p className="mt-3 text-xs leading-5 text-muted-foreground">The exported TOML includes device tokens, Xiaomi and Intelpark account sessions, pairing keys, and SSH private keys. Clear your clipboard after transferring it.</p>
           </Card>
-        </TabsContent>
-      </Tabs>}
+        </div>}
+      </div>
+      </main>
     </div>
-  </main>
+  </div>
 }

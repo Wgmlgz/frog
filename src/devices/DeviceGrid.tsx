@@ -15,7 +15,7 @@ function DeviceCardContent({ device }: { device: Device }) {
   const Icon = device.type === 'tv' ? Tv2 : device.type === 'gate' ? GateIcon : device.type === 'polaris_kettle' ? Coffee : Lightbulb
   return <>
       <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-secondary" aria-hidden="true"><Icon /></span>
-      <span className="min-w-0 flex-1 truncate text-center font-semibold" title={device.name}>{device.name}</span>
+      <span className="min-w-0 flex-1 truncate text-center font-semibold desktop:text-start" title={device.name}>{device.name}</span>
   </>
 }
 
@@ -62,7 +62,7 @@ export default function DeviceGrid({ devices, onOpen, onAdd, onReorder, sorting 
       if (!sorting && over && active.id !== over.id) onReorder(String(active.id), String(over.id))
       setActiveId(null)
     }}>
-    <div className="grid grid-cols-2 gap-3">
+    <div className="grid grid-cols-2 gap-3 desktop:grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))] desktop:gap-3.5">
       <SortableContext items={devices.map(device => device.id)} strategy={rectSortingStrategy}>
         {devices.map(device => <DeviceCard key={device.id} device={device} showHandle={devices.length > 1} sorting={sorting}
           onOpen={() => onOpen(device.id)} />)}

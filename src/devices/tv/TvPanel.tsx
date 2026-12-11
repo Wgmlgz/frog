@@ -121,7 +121,7 @@ export default function TvPanel({ deviceId, onUpdated, onRemove, isRemoving }: {
       </TabsList>
       <TabsContent value="audio" className="space-y-2">
         {!config.data?.has_root_private_key && <p className="text-sm text-muted-foreground">Add a root SSH private key in Settings to use audio and Bluetooth controls.</p>}
-        {config.data?.has_root_private_key && <div className="space-y-2">
+        {config.data?.has_root_private_key && <div className="grid items-start gap-2 @2xl:grid-cols-2 @2xl:gap-4">
           <Card className="gap-0 p-4">
             <div className="mb-2 flex items-center justify-between">
               <span className="text-sm">Volume</span>
@@ -158,8 +158,8 @@ export default function TvPanel({ deviceId, onUpdated, onRemove, isRemoving }: {
         {state.error && <p role="alert" className="flex items-center gap-2 text-sm text-destructive"><CircleHelp size={16} /> {message(state.error)}. Check Settings.</p>}
       </TabsContent>
       <TabsContent value="remote">
-        <Card className="gap-0 p-4">
-          <div className="mb-3 flex items-start justify-end">
+        <Card className="gap-0 p-4 @2xl:grid @2xl:grid-cols-[minmax(12rem,1fr)_minmax(0,1.25fr)] @2xl:gap-x-6 @2xl:p-5">
+          <div className="mb-3 flex items-start justify-end @2xl:col-span-full">
             <Button variant="outline" className="p-2 text-destructive" title="Power" aria-label="Power" onClick={() => send('POWER')}><Power size={18} /></Button>
           </div>
           <div className="mb-3 grid grid-cols-3 gap-1.5">
@@ -167,7 +167,7 @@ export default function TvPanel({ deviceId, onUpdated, onRemove, isRemoving }: {
             <RemoteButton label="Inputs" icon={<ListVideo size={18} />} onClick={() => send('INPUT_HUB')} />
             <RemoteButton label="Settings" icon={<Settings2 size={18} />} onClick={() => send('MENU')} />
           </div>
-          <div className="mx-auto mb-3 grid w-44 grid-cols-3 gap-1.5">
+          <div className="mx-auto mb-3 grid w-44 grid-cols-3 gap-1.5 @2xl:col-start-1 @2xl:row-span-4 @2xl:row-start-2 @2xl:mb-0 @2xl:w-52 @2xl:self-center @2xl:[&_button]:min-h-12">
             <span /><RemoteButton label="Up" icon={<ArrowUp size={21} />} onClick={() => send('UP')} /><span />
             <RemoteButton label="Left" icon={<ArrowLeft size={21} />} onClick={() => send('LEFT')} />
             <Button size="lg" className="min-h-10" onClick={() => send('ENTER')}>OK</Button>
@@ -195,7 +195,7 @@ export default function TvPanel({ deviceId, onUpdated, onRemove, isRemoving }: {
             <RemoteButton label="Pause" onClick={() => send('PAUSE')} />
             <RemoteButton label="Stop" onClick={() => send('STOP')} />
           </div>
-          <p className="mt-3 flex items-center gap-2 text-xs text-muted-foreground"><CircleHelp size={15} /> First press may show a TV pairing prompt.</p>
+          <p className="mt-3 flex items-center gap-2 text-xs text-muted-foreground @2xl:col-span-full"><CircleHelp size={15} /> First press may show a TV pairing prompt.</p>
         </Card>
       </TabsContent>
       <TabsContent value="settings" className="space-y-3">

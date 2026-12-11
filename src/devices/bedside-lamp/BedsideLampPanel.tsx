@@ -1,6 +1,6 @@
 import ConfirmAction from '@/components/ConfirmAction'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Slider } from '@/components/ui/slider'
+import LampSlider from './LampSlider'
 import { Card } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
@@ -125,13 +125,13 @@ export default function BedsideLampPanel({ deviceId, onUpdated, onRemove, isRemo
         <div className="space-y-3">
           <div>
             <div className="mb-1 flex items-center justify-between text-sm"><span>Brightness</span><span className="font-mono">{brightness}%</span></div>
-            <Slider aria-label="Lamp brightness" data-lamp-slider="brightness" min={1} max={100} value={[brightness]} disabled={!state.data?.power || action.isPending}
+            <LampSlider aria-label="Lamp brightness" tone="brightness" min={1} max={100} value={[brightness]} disabled={!state.data?.power || action.isPending}
               onValueChange={([value]) => setBrightnessDraft(value)}
             onValueCommit={([value]) => run({ name: 'set_lamp_brightness', args: { brightness: value } })} />
           </div>
           <div>
             <div className="mb-1 flex items-center justify-between text-sm"><span>Color temperature</span><span className="font-mono">{temperature} K</span></div>
-            <Slider aria-label="Lamp color temperature" data-lamp-slider="temperature" min={1700} max={6500} step={100} value={[temperature]} disabled={!state.data?.power || action.isPending}
+            <LampSlider aria-label="Lamp color temperature" tone="temperature" min={1700} max={6500} step={100} value={[temperature]} disabled={!state.data?.power || action.isPending}
               onValueChange={([value]) => setTemperatureDraft(value)}
             onValueCommit={([value]) => run({ name: 'set_lamp_temperature', args: { temperature: value } })} />
           </div>

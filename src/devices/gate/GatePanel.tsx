@@ -33,7 +33,7 @@ export default function GatePanel({ device, onRemove, isRemoving, onAccount }: {
       <TabsTrigger value="controls">Controls</TabsTrigger>
       <TabsTrigger value="settings">Settings</TabsTrigger>
     </TabsList>
-    <TabsContent value="controls" className="space-y-3">
+    <TabsContent value="controls" className="items-start gap-3 data-[state=active]:grid @2xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] @2xl:gap-4">
       <Card asChild className="gap-0 space-y-3 p-4"><section>
         <div className="relative aspect-video overflow-hidden rounded-lg bg-secondary">
           {liveTicket ? <GateVideo key={liveTicket} ticket={liveTicket} name={name} onError={failLive} /> :

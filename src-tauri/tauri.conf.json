@@ -12,10 +12,10 @@
   "app": {
     "windows": [{
       "title": "Frog",
-      "width": 460,
-      "height": 780,
+      "width": 1160,
+      "height": 760,
       "minWidth": 400,
-      "minHeight": 620,
+      "minHeight": 440,
       "center": true,
       "resizable": true,
       "fullscreen": false

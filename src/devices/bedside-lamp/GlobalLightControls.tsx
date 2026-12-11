@@ -1,4 +1,4 @@
-import { Slider } from '@/components/ui/slider'
+import LampSlider from './LampSlider'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -76,12 +76,12 @@ export default function GlobalLightControls({ lamps, loading }: { lamps: Lamp[];
     <div className="space-y-3">
       <div>
         <div className="mb-1 flex items-center justify-between text-sm"><span>Brightness</span><span className="font-mono">{brightness}%</span></div>
-        <Slider aria-label="All lamps brightness" data-lamp-slider="brightness" min={1} max={100} value={[brightness]} disabled={disabled} onValueChange={([value]) => setBrightnessDraft(value)}
+        <LampSlider aria-label="All lamps brightness" tone="brightness" min={1} max={100} value={[brightness]} disabled={disabled} onValueChange={([value]) => setBrightnessDraft(value)}
           onValueCommit={([value]) => action.mutate({ name: 'set_lamp_brightness', args: { brightness: value } })} />
       </div>
       <div>
         <div className="mb-1 flex items-center justify-between text-sm"><span>Color temperature</span><span className="font-mono">{temperature} K</span></div>
-        <Slider aria-label="All lamps color temperature" data-lamp-slider="temperature" min={1700} max={6500} step={100} value={[temperature]} disabled={disabled} onValueChange={([value]) => setTemperatureDraft(value)}
+        <LampSlider aria-label="All lamps color temperature" tone="temperature" min={1700} max={6500} step={100} value={[temperature]} disabled={disabled} onValueChange={([value]) => setTemperatureDraft(value)}
           onValueCommit={([value]) => action.mutate({ name: 'set_lamp_temperature', args: { temperature: value } })} />
       </div>
     </div>
