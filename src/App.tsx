@@ -1,4 +1,6 @@
 import ConfirmAction from '@/components/ConfirmAction'
+import { AppUpdates } from '@/components/AppUpdates'
+import { useAppUpdates } from '@/lib/useAppUpdates'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { arrayMove } from '@dnd-kit/sortable'
@@ -56,6 +58,7 @@ function PageNavigation({ page, inDetail, onNavigate }: {
 }
 
 export default function App() {
+  const updates = useAppUpdates()
   const queryClient = useQueryClient()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [mainGateId, setMainGateId] = useState<string | null>(null)
@@ -218,6 +221,7 @@ export default function App() {
           <DeviceGrid devices={deviceOrderDraft ?? devices.data ?? []} sorting={deviceOrderDraft !== null}
             onOpen={setSelectedId} onAdd={() => setAdding(true)} onReorder={reorderDevice} />
         </> : <div className="space-y-3">
+          <AppUpdates updates={updates} />
           <Button variant="outline" className="h-auto bg-card flex w-full items-center justify-start gap-3 p-5 text-left text-sm font-semibold" onClick={openAccount}>
             <GateIcon size={20} />Intelpark account<ChevronRight size={18} className="ml-auto" />
           </Button>

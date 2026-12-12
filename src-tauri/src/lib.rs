@@ -3,6 +3,7 @@ mod config;
 mod devices;
 mod discovery;
 mod setup;
+mod updates;
 #[cfg(target_os = "android")]
 mod widget;
 
@@ -30,6 +31,8 @@ pub fn run() {
     let builder = builder.plugin(tauri_plugin_tv_python::init()).manage(tv::AppState::default());
     let builder = builder.manage(setup::SetupState::default());
     let builder = builder.invoke_handler(tauri::generate_handler![
+        updates::check_app_update,
+        updates::download_app_update,
         config::list_devices,
         config::reorder_device,
         gate::intelpark,

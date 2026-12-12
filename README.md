@@ -51,6 +51,20 @@ npm run tauri:build
 
 The CI workflow in [`.github/workflows/desktop.yml`](.github/workflows/desktop.yml) builds the Python sidecar for each target platform before building its Tauri installer. The older Python local server remains in `tv/` as a setup and troubleshooting tool.
 
+## App updates and releases
+
+Open **Settings → App updates** to check manually or turn automatic checks on or off. Frog checks on startup and periodically while open when automatic checks are enabled. **Download update** selects the installer for the current platform from [GitHub Releases](https://github.com/Wgmlgz/frog/releases). Android opens the system installer for confirmation. On desktop, open the installer in **Downloads / Frog Updates**. On Linux, replace your existing AppImage with the downloaded one.
+
+[Publish Frog release](.github/workflows/release.yml) builds and publishes the Android ARM64 APK, Windows x64 installer, Linux x64 AppImage, and Intel and Apple Silicon macOS disk images on pushes to `main`. Each release increments the previous tag's minor version, so `v0.2.0` is followed by `v0.3.0`. To start a new major, set `version` in [`src-tauri/tauri.conf.json`](src-tauri/tauri.conf.json) to the new major, for example `1.0.0`, and merge it into `main`. The builds and release tag share the generated version.
+
+Before the first release, set these GitHub Actions repository secrets:
+
+- `ANDROID_KEYSTORE_BASE64` is the base64-encoded keystore file.
+- `ANDROID_KEYSTORE_PASSWORD` is the keystore password.
+- `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` identify and unlock the signing key.
+
+Keep using the same key for each APK release so Android can upgrade Frog in place. If the installed APK was signed with a different key, export the controller config from Settings, uninstall the old APK, then install the first release and import the config. Android may ask you to allow installs from Frog before showing the installation prompt.
+
 ## Android
 
 Install Android Studio with SDK platform 37, Android SDK command-line tools, NDK 28.2.13676358, JDK 17 or newer, and host Python 3.12. Set `ANDROID_HOME`, `NDK_HOME`, and `JAVA_HOME` to those installations. If Chaquopy cannot find Python 3.12 on `PATH`, set `FROG_BUILD_PYTHON` to its executable path. Install the Rust targets you plan to package:

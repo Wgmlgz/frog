@@ -1,0 +1,120 @@
+name: Publish Frog release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frog-main-releases
+  queue: max
+
+jobs:
+  version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      number: ${{ steps.version.outputs.number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: version
+        name: Choose the release version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version_pattern='^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.]0$'
+          latest="$(git tag --sort=-version:refname | awk -v pattern="$version_pattern" '$0 ~ pattern && !found++')"
+          if [[ -n "$latest" ]] && ! git merge-base --is-ancestor "$latest" HEAD; then
+            echo "A newer main commit has already been tagged for release."
+            exit 0
+          fi
+          base="$(jq -er .version src-tauri/tauri.conf.json)"
+          if ! [[ "v$base" =~ $version_pattern ]]; then
+            echo "Set the version in src-tauri/tauri.conf.json to MAJOR.MINOR.0."
+            exit 1
+          fi
+          major="${BASH_REMATCH[1]}"
+          minor="$((BASH_REMATCH[2] + 1))"
+          if [[ -n "$latest" && "$(git rev-parse "$latest^{commit}")" == "$GITHUB_SHA" ]]; then
+            if [[ "$(gh release view "$latest" --json isDraft --jq .isDraft 2>/dev/null || true)" == false ]]; then
+              echo "$latest is already published for this commit."
+              exit 0
+            fi
+            number="${latest#v}"
+          elif [[ "$latest" =~ $version_pattern ]] && (( BASH_REMATCH[1] >= major )); then
+            number="${BASH_REMATCH[1]}.$((BASH_REMATCH[2] + 1)).0"
+          elif [[ -n "$latest" ]] || (( major > 0 )); then
+            number="$base"
+          else
+            number="$major.$minor.0"
+          fi
+          if ! [[ "v$number" =~ $version_pattern ]] ||
+             (( BASH_REMATCH[1] > 2099 || BASH_REMATCH[2] > 999 )); then
+            echo "The release version exceeds the Android version-code range. Update the major version."
+            exit 1
+          fi
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+
+  desktop:
+    needs: version
+    if: needs.version.outputs.number != ''
+    uses: ./.github/workflows/desktop.yml
+    with:
+      version: ${{ needs.version.outputs.number }}
+
+  android:
+    needs: version
+    if: needs.version.outputs.number != ''
+    uses: ./.github/workflows/android.yml
+    with:
+      version: ${{ needs.version.outputs.number }}
+    secrets:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
+  publish:
+    needs: [version, desktop, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_VERSION: ${{ needs.version.outputs.number }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: release-assets
+      - name: Publish installers
+        run: |
+          set -euo pipefail
+          assets=(release-assets/frog-{android-arm64.apk,windows-x64.exe,linux-x64.AppImage,macos-x64.dmg,macos-arm64.dmg})
+          for asset in "${assets[@]}"; do test -s "$asset"; done
+
+          tag="v$RELEASE_VERSION"
+          if git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then
+            test "$(git rev-parse "$tag^{commit}")" = "$GITHUB_SHA"
+          else
+            git tag "$tag" "$GITHUB_SHA"
+            git push origin "refs/tags/$tag"
+          fi
+
+          case "$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || true)" in
+            false) exit 0 ;;
+            true) ;;
+            *) gh release create "$tag" --verify-tag --draft --title "Frog $RELEASE_VERSION" --generate-notes ;;
+          esac
+          gh release upload "$tag" "${assets[@]}" --clobber
+          gh release edit "$tag" --draft=false --latest

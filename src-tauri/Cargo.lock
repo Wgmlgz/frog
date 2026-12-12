@@ -1644,6 +1644,7 @@ dependencies = [
  "rc4",
  "reqwest 0.12.28",
  "russh",
+ "semver",
  "serde",
  "serde_json",
  "sha1 0.10.7",

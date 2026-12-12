@@ -16,6 +16,11 @@ struct ClipboardText {
     text: String,
 }
 
+#[derive(Deserialize)]
+struct UpdateInstaller {
+    opened: bool,
+}
+
 pub struct TvPython<R: Runtime>(PluginHandle<R>);
 
 pub struct MulticastGuard<'a, R: Runtime>(&'a PluginHandle<R>);
@@ -27,6 +32,11 @@ impl<R: Runtime> Drop for MulticastGuard<'_, R> {
 }
 
 impl<R: Runtime> TvPython<R> {
+    pub fn install_update(&self) -> Result<bool, tauri::plugin::mobile::PluginInvokeError> {
+        let response: UpdateInstaller = self.0.run_mobile_plugin("installUpdate", ())?;
+        Ok(response.opened)
+    }
+
     pub fn acquire_multicast(&self) -> Result<MulticastGuard<'_, R>, tauri::plugin::mobile::PluginInvokeError> {
         self.0.run_mobile_plugin::<()>("acquireMulticast", ())?;
         Ok(MulticastGuard(&self.0))

@@ -4,9 +4,13 @@ import android.app.Activity
 import android.content.pm.PackageManager
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.provider.Settings
 import android.webkit.WebView
+import androidx.core.content.FileProvider
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -15,6 +19,7 @@ import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
+import java.io.File
 import java.util.concurrent.Executors
 
 @InvokeArg
@@ -34,6 +39,8 @@ object TvPythonBridge {
 
 // API 37 permission name kept as a string so we can compile against the stable API 36 SDK.
 private const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
+
+class FrogUpdateFileProvider : FileProvider()
 
 @TauriPlugin
 class TvPythonPlugin(private val activity: Activity) : Plugin(activity) {
@@ -65,6 +72,31 @@ class TvPythonPlugin(private val activity: Activity) : Plugin(activity) {
         if (Build.VERSION.SDK_INT >= 37 && activity.applicationInfo.targetSdkVersion >= 37 &&
             activity.checkSelfPermission(LOCAL_NETWORK_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
             activity.requestPermissions(arrayOf(LOCAL_NETWORK_PERMISSION), 3701)
+        }
+    }
+
+    @Command
+    fun installUpdate(invoke: Invoke) {
+        activity.runOnUiThread {
+            try {
+                val allowed = Build.VERSION.SDK_INT < 26 || activity.packageManager.canRequestPackageInstalls()
+                if (allowed) {
+                    val apk = File(activity.cacheDir, "updates/frog-android-arm64.apk")
+                    val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.updates", apk)
+                    activity.startActivity(
+                        Intent(Intent.ACTION_VIEW)
+                            .setDataAndType(uri, "application/vnd.android.package-archive")
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    )
+                } else {
+                    activity.startActivity(
+                        Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${activity.packageName}"))
+                    )
+                }
+                invoke.resolve(JSObject().apply { put("opened", allowed) })
+            } catch (error: Exception) {
+                invoke.reject(error.message ?: "Could not open the Frog installer")
+            }
         }
     }
 
