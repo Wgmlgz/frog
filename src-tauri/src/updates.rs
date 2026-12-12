@@ -22,7 +22,6 @@ fn installer_name() -> Option<&'static str> {
         ("android", "aarch64") => Some("frog-android-arm64.apk"),
         ("windows", "x86_64") => Some("frog-windows-x64.exe"),
         ("linux", "x86_64") => Some("frog-linux-x64.AppImage"),
-        ("macos", "x86_64") => Some("frog-macos-x64.dmg"),
         ("macos", "aarch64") => Some("frog-macos-arm64.dmg"),
         _ => None,
     }

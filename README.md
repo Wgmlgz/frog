@@ -2,7 +2,7 @@
 
 Frog is a Tauri app for controlling devices on your network. It supports any number of LG webOS TVs, Xiaomi Mi Bedside Lamps, and Yeelight LED Bulb 1S color bulbs. The home screen lists device instances; select one to open its controls, or use **Add device** to scan and set up another. A device is saved only after pairing or local lamp control succeeds.
 
-The app uses Tauri 2, React 19, TypeScript, Vite, Tailwind CSS 4, and TanStack Query. CI builds Windows, Linux, and both macOS architectures.
+The app uses Tauri 2, React 19, TypeScript, Vite, Tailwind CSS 4, and TanStack Query. CI builds Windows, Linux, and Apple Silicon macOS.
 
 ## Architecture
 
@@ -55,7 +55,7 @@ The CI workflow in [`.github/workflows/desktop.yml`](.github/workflows/desktop.y
 
 Open **Settings → App updates** to check manually or turn automatic checks on or off. Frog checks on startup and periodically while open when automatic checks are enabled. **Download update** selects the installer for the current platform from [GitHub Releases](https://github.com/Wgmlgz/frog/releases). Android opens the system installer for confirmation. On desktop, open the installer in **Downloads / Frog Updates**. On Linux, replace your existing AppImage with the downloaded one.
 
-[Publish Frog release](.github/workflows/release.yml) builds and publishes the Android ARM64 APK, Windows x64 installer, Linux x64 AppImage, and Intel and Apple Silicon macOS disk images on pushes to `main`. Each release increments the previous tag's minor version, so `v0.2.0` is followed by `v0.3.0`. To start a new major, set `version` in [`src-tauri/tauri.conf.json`](src-tauri/tauri.conf.json) to the new major, for example `1.0.0`, and merge it into `main`. The builds and release tag share the generated version.
+[Publish Frog release](.github/workflows/release.yml) builds and publishes the Android ARM64 APK, Windows x64 installer, Linux x64 AppImage, and Apple Silicon macOS disk image on pushes to `main`. Each release increments the previous tag's minor version, so `v0.2.0` is followed by `v0.3.0`. To start a new major, set `version` in [`src-tauri/tauri.conf.json`](src-tauri/tauri.conf.json) to the new major, for example `1.0.0`, and merge it into `main`. The builds and release tag share the generated version.
 
 Before the first release, set these GitHub Actions repository secrets:
 

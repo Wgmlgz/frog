@@ -102,7 +102,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          assets=(release-assets/frog-{android-arm64.apk,windows-x64.exe,linux-x64.AppImage,macos-x64.dmg,macos-arm64.dmg})
+          assets=(release-assets/frog-{android-arm64.apk,windows-x64.exe,linux-x64.AppImage,macos-arm64.dmg})
           for asset in "${assets[@]}"; do test -s "$asset"; done
 
           tag="v$RELEASE_VERSION"
