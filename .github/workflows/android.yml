@@ -77,44 +77,18 @@ jobs:
           path: src-tauri/gen/android/app/build/outputs/apk/universal/debug/*.apk
           if-no-files-found: error
 
-      - name: Prepare release signing
+      - name: Build versioned release APK
         if: inputs.version != ''
         env:
+          RELEASE_VERSION: ${{ inputs.version }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          : "${ANDROID_KEYSTORE_BASE64:?Set the ANDROID_KEYSTORE_BASE64 repository secret}"
-          : "${ANDROID_KEYSTORE_PASSWORD:?Set the ANDROID_KEYSTORE_PASSWORD repository secret}"
-          : "${ANDROID_KEY_ALIAS:?Set the ANDROID_KEY_ALIAS repository secret}"
-          : "${ANDROID_KEY_PASSWORD:?Set the ANDROID_KEY_PASSWORD repository secret}"
-          npm run android:prepare
-          umask 077
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/frog-release.jks"
-          node --input-type=module <<'JS'
-          import { writeFileSync } from 'node:fs'
-          const properties = {
-            storeFile: process.env.RUNNER_TEMP + '/frog-release.jks',
-            storePassword: process.env.ANDROID_KEYSTORE_PASSWORD,
-            keyAlias: process.env.ANDROID_KEY_ALIAS,
-            keyPassword: process.env.ANDROID_KEY_PASSWORD,
-          }
-          const escape = value => value.replace(/./gs, char =>
-            '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0')
-          )
-          writeFileSync('src-tauri/gen/android/keystore.properties',
-            Object.entries(properties).map(([key, value]) => `${key}=${escape(value)}\n`).join(''))
-          JS
-
-      - name: Build versioned release APK
-        if: inputs.version != ''
-        env:
-          RELEASE_VERSION: ${{ inputs.version }}
-        run: |
-          set -euo pipefail
           node scripts/set-release-version.mjs
+          npm run android:prepare
           npm run android:build:apk
           apk=src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"

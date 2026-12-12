@@ -1,8 +1,43 @@
-import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { parseEnv } from 'node:util'
 
-const settings = path.resolve(import.meta.dirname, '../src-tauri/gen/android/settings.gradle')
 const root = path.resolve(import.meta.dirname, '..')
+const android = path.join(root, 'src-tauri/gen/android')
+const settings = path.join(android, 'settings.gradle')
+
+if (process.argv.includes('--release')) {
+  const envFile = path.join(root, '.env')
+  const onGitHub = process.env.GITHUB_ACTIONS === 'true'
+  const values = onGitHub ? process.env : existsSync(envFile) ? parseEnv(readFileSync(envFile, 'utf8')) : {}
+  const names = ['ANDROID_KEYSTORE_BASE64', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS', 'ANDROID_KEY_PASSWORD']
+  const missing = names.filter(name => !values[name])
+  if (missing.length) {
+    const source = onGitHub ? 'GitHub Actions repository secrets' : 'the project .env file'
+    throw new Error(`Set ${missing.join(', ')} in ${source} to sign an Android release.`)
+  }
+  const encoded = values.ANDROID_KEYSTORE_BASE64.replace(/\s/g, '')
+  const keystore = Buffer.from(encoded, 'base64')
+  if (!keystore.length || keystore.toString('base64') !== encoded) {
+    throw new Error('ANDROID_KEYSTORE_BASE64 must contain a Base64-encoded keystore.')
+  }
+
+  const storeFile = path.join(android, 'frog-release.jks')
+  const credentials = {
+    storeFile,
+    storePassword: values.ANDROID_KEYSTORE_PASSWORD,
+    keyAlias: values.ANDROID_KEY_ALIAS,
+    keyPassword: values.ANDROID_KEY_PASSWORD,
+  }
+  const escapeProperty = value => value.replace(/./gs, char =>
+    '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0')
+  )
+  writeFileSync(storeFile, keystore, { mode: 0o600 })
+  writeFileSync(path.join(android, 'keystore.properties'),
+    Object.entries(credentials).map(([name, value]) => `${name}=${escapeProperty(value)}\n`).join(''),
+    { mode: 0o600 })
+}
+
 const iconRoot = path.join(root, 'src-tauri/icons/android')
 const androidRes = path.join(root, 'src-tauri/gen/android/app/src/main/res')
 for (const density of ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {

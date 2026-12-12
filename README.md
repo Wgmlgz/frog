@@ -78,7 +78,7 @@ npm run android:build:debug
 
 `android:prepare` generates the Tauri Android project and stages only the shared remote bridge and vendored `bscpylgtv` package for Chaquopy. Run it once after cloning; the build scripts refresh the staged Python files each time. The installable ARM64 debug APK is written to `src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk`. `npm run android:build:apk` builds a release APK, and `npm run android:build:aab` builds an Android App Bundle for ARM64 and x86_64.
 
-For a signed release, create a private Android keystore and put `keystore.properties` in `src-tauri/gen/android/` with `storeFile`, `storePassword`, `keyAlias`, and `keyPassword` entries. The build script connects this file to the generated Gradle project; without it, release artifacts are unsigned. Keep both files outside Git. See [Tauri's Android signing guide](https://v2.tauri.app/distribute/sign/android/) for keystore creation and distribution steps.
+For local release builds, put the four Android signing values listed above in the project root's `.env` file. The build script reads that file and generates the keystore and Gradle signing configuration under `src-tauri/gen/android/`. Git ignores both locations. See [Tauri's Android signing guide](https://v2.tauri.app/distribute/sign/android/) for keystore creation and distribution steps.
 
 The app requests local network access on Android versions that require it. The phone and devices must be on a reachable local network. TV remote buttons use webOS pairing; TV audio and Bluetooth features additionally need the TV's root SSH key. You can transfer existing device settings using Frog's clipboard export and import controls. An APK build verifies packaging; pairing, discovery, lamp control, and TV controls should also be checked on a physical Android device on the same network.
 
@@ -88,7 +88,7 @@ Other Android widgets are **One lamp** (1×1), **TV power** (2×1), **TV volume*
 
 ### Pixel Watch / Wear OS
 
-Run `npm run wear:build:debug` to build the separate watch APK at `wear/build/outputs/apk/debug/wear-debug.apk`. Install it on a paired Wear OS watch and install the current debug Android APK on the phone. Both use the same application ID and Gradle debug signing key, as required by the Wear OS Data Layer. For release builds, configure `src-tauri/gen/android/keystore.properties` so the phone and watch APKs share a signing key, then run `npm run wear:build:release`.
+Run `npm run wear:build:debug` to build the separate watch APK at `wear/build/outputs/apk/debug/wear-debug.apk`. Install it on a paired Wear OS watch and install the current debug Android APK on the phone. Both use the same application ID and Gradle debug signing key, as required by the Wear OS Data Layer. For release builds, `npm run wear:build:release` uses the same signing values from `.env` as the phone APK.
 
 The watch app provides All lights, TV power, speaker/headphone output, volume, and individual lamp controls. Its Tile provides All lights, TV power, and audio output switching. The phone executes commands through its existing Android widget backend, so it must be connected to the watch and able to reach the devices. Add the Frog Tile from the watch's Tile picker after installation.
 

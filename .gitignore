@@ -24,5 +24,6 @@ tauri-plugin-tv-python/android/src/main/python/
 .env
 .env.*
 !.env.example
+/.signing/
 .DS_Store
 *.log
