@@ -86,18 +86,20 @@ jobs:
     permissions:
       contents: write
     env:
-      GH_TOKEN: ${{ github.token }}
       RELEASE_VERSION: ${{ needs.version.outputs.number }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           pattern: release-*
           merge-multiple: true
           path: release-assets
       - name: Publish installers
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           assets=(release-assets/frog-{android-arm64.apk,windows-x64.exe,linux-x64.AppImage,macos-x64.dmg,macos-arm64.dmg})
@@ -106,15 +108,38 @@ jobs:
           tag="v$RELEASE_VERSION"
           if git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then
             test "$(git rev-parse "$tag^{commit}")" = "$GITHUB_SHA"
-          else
-            git tag "$tag" "$GITHUB_SHA"
-            git push origin "refs/tags/$tag"
           fi
 
-          case "$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null || true)" in
-            false) exit 0 ;;
-            true) ;;
-            *) gh release create "$tag" --verify-tag --draft --title "Frog $RELEASE_VERSION" --generate-notes ;;
+          check_main() {
+            git fetch --no-tags origin refs/heads/main
+            local workflow_changes
+            workflow_changes="$(git diff --name-only "$GITHUB_SHA" FETCH_HEAD -- .github/workflows/)"
+            if [[ -n "$workflow_changes" ]]; then
+              echo "::notice::Workflow files have changed on main since this build. The newer run will publish."
+              exit 0
+            fi
+            if ! git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
+              echo "::notice::This commit is no longer on main. Skipping publication."
+              exit 0
+            fi
+          }
+          check_main
+
+          draft_target="$(gh release view "$tag" --json isDraft,targetCommitish \
+            --jq 'if .isDraft then .targetCommitish else "published" end' 2>/dev/null || true)"
+          case "$draft_target" in
+            published) exit 0 ;;
+            '') gh release create "$tag" --target "$GITHUB_SHA" --draft \
+                  --title "Frog $RELEASE_VERSION" --generate-notes ;;
           esac
+
+          notes=()
+          if [[ -n "$draft_target" && "$draft_target" != "$GITHUB_SHA" ]]; then
+            notes_file="$RUNNER_TEMP/frog-release-notes.md"
+            gh api --method POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+              -f "tag_name=$tag" -f "target_commitish=$GITHUB_SHA" --jq .body > "$notes_file"
+            notes=(--notes-file "$notes_file")
+          fi
           gh release upload "$tag" "${assets[@]}" --clobber
-          gh release edit "$tag" --draft=false --latest
+          check_main
+          gh release edit "$tag" --target "$GITHUB_SHA" --draft=false --latest "${notes[@]}"

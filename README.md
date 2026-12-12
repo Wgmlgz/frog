@@ -65,6 +65,8 @@ Before the first release, set these GitHub Actions repository secrets:
 
 Keep using the same key for each APK release so Android can upgrade Frog in place. If the installed APK was signed with a different key, export the controller config from Settings, uninstall the old APK, then install the first release and import the config. Android may ask you to allow installs from Frog before showing the installation prompt.
 
+GitHub creates the release tag from the exact commit that built the installers. If a newer push changes workflow files while an older build is running, the older run skips publishing and lets the newer run publish.
+
 ## Android
 
 Install Android Studio with SDK platform 37, Android SDK command-line tools, NDK 28.2.13676358, JDK 17 or newer, and host Python 3.12. Set `ANDROID_HOME`, `NDK_HOME`, and `JAVA_HOME` to those installations. If Chaquopy cannot find Python 3.12 on `PATH`, set `FROG_BUILD_PYTHON` to its executable path. Install the Rust targets you plan to package:
