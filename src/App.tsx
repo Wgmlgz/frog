@@ -35,7 +35,7 @@ const pages = [
 ] as const
 type Page = (typeof pages)[number]['id']
 
-const workspaceWidth = 'desktop:w-[calc(100%-clamp(3rem,6vw,6rem))] desktop:max-w-7xl desktop:justify-self-center'
+const workspaceWidth = 'desktop:w-[calc(100%-clamp(3rem,6vw,6rem))] desktop:max-w-[100rem] desktop:justify-self-center'
 
 function PageNavigation({ page, inDetail, onNavigate }: {
   page: Page; inDetail: boolean; onNavigate: (page: Page) => void
@@ -117,7 +117,10 @@ export default function App() {
     heading.current?.focus({ preventScroll: true })
     window.scrollTo(0, 0)
   }, [route])
+  const lamps = devices.data?.filter(isLamp) ?? []
   const gates = devices.data?.filter(device => device.type === 'gate') ?? []
+  const kettles = devices.data?.filter(device => device.type === 'polaris_kettle') ?? []
+  const hasGroups = lamps.length > 0 || gates.length > 0 || kettles.length > 0
   const reorderDevice = (deviceId: string, targetId: string) => {
     const order = devices.data
     if (!order || reorder.isPending || deviceOrderDraft) return
@@ -173,7 +176,7 @@ export default function App() {
   const pageTitle = pages.find(item => item.id === page)?.label
   const title = accountPage === 'intelpark' ? 'Intelpark' : accountPage === 'xiaomi' ? 'Xiaomi accounts'
     : addingGate ? 'Add gates' : selected ? selected.name : adding ? 'Add device' : pageTitle
-  const wide = !detail ? page !== 'settings' : !accountPage && (selected?.type === 'gate' || selected?.type === 'tv')
+  const wide = detail ? !!selected && !accountPage : page !== 'settings'
 
   return <div className="min-h-screen px-2.5 pt-[max(1rem,calc(env(safe-area-inset-top,0px)-20px))] pb-[calc(1rem+env(safe-area-inset-bottom,0px))] desktop:p-0">
     {devices.data?.filter(device => device.type === 'polaris_kettle').map(device =>
@@ -198,8 +201,11 @@ export default function App() {
         {selected.type === 'tv' ? <TvPanel key={selected.id} deviceId={selected.id} onUpdated={refresh} onRemove={removeSelected} isRemoving={remove.isPending} />
           : selected.type === 'gate' ? <GatePanel key={selected.id} device={selected} onRemove={removeSelected} isRemoving={remove.isPending} onAccount={openAccount} />
           : selected.type === 'polaris_kettle' ? <PolarisKettlePanel key={selected.id} device={selected}
-            onRenamed={updated => queryClient.setQueryData<Device[]>(devicesKey, items =>
-              items?.map(item => item.id === updated.id ? updated : item))}
+            onUpdated={changes => {
+              queryClient.setQueryData<Device[]>(devicesKey, items =>
+                items?.map(item => item.id === selected.id ? { ...item, ...changes } : item))
+              refresh()
+            }}
             onRemove={removeSelected} isRemoving={remove.isPending} />
           : <BedsideLampPanel key={selected.id} deviceId={selected.id} onUpdated={refresh} onRemove={removeSelected} isRemoving={remove.isPending} />}
       </> : addingGate ? <IntelparkSetup onAccount={openAccount} onDone={added => {
@@ -210,11 +216,16 @@ export default function App() {
       }} /> : adding ? <AddDeviceWizard onAddGate={() => setAddingGate(true)} onDone={device => { refresh(); setAdding(false); setSelectedId(device.id); void invoke('cancel_device_setup') }}
         onCancel={() => { setAdding(false); void invoke('cancel_device_setup') }} /> : page === 'main' ? <>
           {devices.error && <p className="mb-4 text-sm text-destructive">{message(devices.error)}</p>}
-          <div className="grid items-start gap-3 min-[33.75rem]:grid-cols-2 desktop:grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] desktop:gap-4">
-            <GlobalLightControls lamps={devices.data?.filter(isLamp) ?? []} loading={devices.isLoading} />
-            <GateQuickControls gates={gates} loading={devices.isLoading} selectedId={mainGateId} onSelect={setMainGateId}
-              onDetails={setSelectedId} onAdd={() => { setAdding(true); setAddingGate(true) }} />
-            <KitchenCard kettles={devices.data?.filter(device => device.type === 'polaris_kettle') ?? []} onOpen={setSelectedId} />
+          {devices.isLoading && <p role="status" className="text-sm text-muted-foreground">Loading saved devices…</p>}
+          {devices.isSuccess && !hasGroups && <div className="flex flex-wrap items-center gap-3">
+            <p className="text-sm text-muted-foreground">Add a light, gate, or kettle to see its controls here.</p>
+            <Button variant="outline" onClick={() => navigate('devices')}>Go to Devices</Button>
+          </div>}
+          <div className="flex flex-wrap items-start gap-3 *:min-w-0 *:basis-full *:grow min-[33.75rem]:*:basis-[calc((100%-0.75rem)/2)] desktop:items-stretch desktop:gap-5 desktop:*:basis-96">
+            {lamps.length > 0 && <GlobalLightControls lamps={lamps} />}
+            {gates.length > 0 && <GateQuickControls gates={gates} selectedId={mainGateId} onSelect={setMainGateId}
+              onDetails={setSelectedId} />}
+            {kettles.length > 0 && <KitchenCard kettles={kettles} onOpen={setSelectedId} />}
           </div>
         </> : page === 'devices' ? <>
           {devices.error && <p className="mb-4 text-sm text-destructive">{message(devices.error)}</p>}

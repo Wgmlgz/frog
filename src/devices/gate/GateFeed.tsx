@@ -1,5 +1,7 @@
+import { Button } from '@/components/ui/button'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import type Hls from 'hls.js'
+import { RefreshCw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 
 type Images = { shown?: string; next?: string; failed?: boolean }
@@ -8,7 +10,15 @@ const SNAPSHOT_INTERVAL = 3_000
 // Give the proxy time to return its 25-second upstream timeout.
 const SNAPSHOT_DEADLINE = 27_000
 
-export function GateSnapshot({ ticket, name, cover = false }: { ticket: string; name: string; cover?: boolean }) {
+export function GatePreviewRefresh({ refreshing, onRefresh }: { refreshing: boolean; onRefresh: () => void }) {
+  return <Button variant="outline" size="icon" className="pointer-events-auto bg-background/95" disabled={refreshing}
+    aria-label="Refresh gate preview" title="Refresh gate preview" onClick={onRefresh}>
+    <RefreshCw className={refreshing ? 'motion-safe:animate-spin' : undefined} />
+  </Button>
+}
+export function GateSnapshot({ ticket, name, refreshAt, cover = false }: {
+  ticket: string; name: string; refreshAt: number; cover?: boolean
+}) {
   const [images, setImages] = useState<Images>({})
   useEffect(() => {
     const url = `${convertFileSrc(ticket, 'gate-media')}?t=`
@@ -26,7 +36,7 @@ export function GateSnapshot({ ticket, name, cover = false }: { ticket: string; 
       window.clearInterval(timer)
       document.removeEventListener('visibilitychange', update)
     }
-  }, [ticket])
+  }, [ticket, refreshAt])
 
   useEffect(() => {
     const source = images.next

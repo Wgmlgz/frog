@@ -3,11 +3,11 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useMutation } from '@tanstack/react-query'
-import { Copy, Phone, RefreshCw, Video } from 'lucide-react'
+import { Copy, Phone, Video } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { toast } from 'sonner'
 import type { Device } from '../types'
-import { GateSnapshot, GateVideo } from './GateFeed'
+import { GatePreviewRefresh, GateSnapshot, GateVideo } from './GateFeed'
 import GateOpenButton from './GateOpenButton'
 import { intelpark, message, useGate } from './intelpark'
 
@@ -37,17 +37,14 @@ export default function GatePanel({ device, onRemove, isRemoving, onAccount }: {
       <Card asChild className="gap-0 space-y-3 p-4"><section>
         <div className="relative aspect-video overflow-hidden rounded-lg bg-secondary">
           {liveTicket ? <GateVideo key={liveTicket} ticket={liveTicket} name={name} onError={failLive} /> :
-            details?.snapshot ? <GateSnapshot ticket={details.snapshot} name={name} /> :
+            details?.snapshot ? <GateSnapshot ticket={details.snapshot} name={name} refreshAt={gate.dataUpdatedAt} /> :
               <div role="status" className={`absolute inset-0 grid place-items-center px-4 text-center text-sm text-muted-foreground ${gate.isPending ? 'motion-safe:animate-pulse' : ''}`}>
                 {gate.isPending ? 'Loading gate preview…' : details?.stream ? 'Select View live feed to start.' : 'No gate preview available'}
               </div>}
           <div className="pointer-events-none absolute inset-x-2 top-2 flex justify-end gap-2">
             {details?.stream && <Button variant="outline" className="pointer-events-auto mr-auto bg-background/95"
               onClick={() => { setLiveFailed(false); setLive(!live) }}><Video />{live ? 'Stop live feed' : 'View live feed'}</Button>}
-            <Button variant="outline" size="icon" className="pointer-events-auto bg-background/95" disabled={gate.isFetching}
-              aria-label="Refresh gate preview" title="Refresh gate preview" onClick={() => void gate.refetch()}>
-              <RefreshCw className={gate.isFetching ? 'motion-safe:animate-spin' : undefined} />
-            </Button>
+            <GatePreviewRefresh refreshing={gate.isFetching} onRefresh={() => void gate.refetch()} />
           </div>
           {gate.error ? <p role="alert" className="absolute inset-x-2 top-14 rounded-md bg-background/95 px-2 py-1 text-sm text-destructive">{message(gate.error)}</p> :
             liveFailed && <p role="status" className="absolute left-2 top-14 rounded-md bg-background/95 px-2 py-1 text-sm">Live feed unavailable.</p>}

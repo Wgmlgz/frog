@@ -17,6 +17,20 @@ export type KettleState = HeatingReading & {
 }
 
 type KettleStatus = KettleState & HeatingProgress
+export const kettleTargetMin = 30
+export const kettleTargetMax = 100
+export const kettleTargetStep = 5
+export const defaultKettleQuickTemperatures: [number, number, number] = [70, 80, 100]
+
+export function kettleStatusBackground(state: KettleStatus | undefined, isError: boolean) {
+  if (state?.temperature == null || state.error || isError) return undefined
+
+  const warm = Math.min(1, Math.max(0, (state.temperature - 20) / 80))
+  const hue = 215 - warm * 205
+  const strength = state.phase === 'heating' ? 0.30 : state.phase === 'holding' ? 0.22 : 0.11
+  return `linear-gradient(112deg, hsl(${hue} 90% 50% / ${strength}), hsl(${hue} 85% 50% / ${strength / 4}) 67%, transparent)`
+}
+
 type KettleAction =
   | { type: 'start'; mode: number; target: number }
   | { type: 'stop' }

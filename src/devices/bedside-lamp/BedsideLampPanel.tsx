@@ -122,7 +122,7 @@ export default function BedsideLampPanel({ deviceId, onUpdated, onRemove, isRemo
             onClick={() => run({ name: 'set_lamp_power', args: { on: !state.data!.power } })}><Power size={19} /></Button>
         </div>
 
-        <div className="space-y-3">
+        <div className="grid gap-3 @min-[38rem]:grid-cols-2 @min-[38rem]:gap-x-6 @min-[38rem]:gap-y-4">
           <div>
             <div className="mb-1 flex items-center justify-between text-sm"><span>Brightness</span><span className="font-mono">{brightness}%</span></div>
             <LampSlider aria-label="Lamp brightness" tone="brightness" min={1} max={100} value={[brightness]} disabled={!state.data?.power || action.isPending}
@@ -135,7 +135,7 @@ export default function BedsideLampPanel({ deviceId, onUpdated, onRemove, isRemo
               onValueChange={([value]) => setTemperatureDraft(value)}
             onValueCommit={([value]) => run({ name: 'set_lamp_temperature', args: { temperature: value } })} />
           </div>
-          {config.data?.is_color && <div className="flex items-center justify-between gap-4">
+          {config.data?.is_color && <div className="col-span-full flex items-center justify-between gap-4">
             <span className="text-sm">Color</span>
             <Input className="w-12 cursor-pointer p-1" aria-label="Lamp color" type="color" value={color} disabled={!state.data?.power || action.isPending}
               onChange={event => run({ name: 'set_lamp_rgb', args: { rgb: Number.parseInt(event.target.value.slice(1), 16) } })} />

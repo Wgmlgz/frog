@@ -18,7 +18,7 @@ type LampCommand =
 
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
 
-export default function GlobalLightControls({ lamps, loading }: { lamps: Lamp[]; loading: boolean }) {
+export default function GlobalLightControls({ lamps }: { lamps: Lamp[] }) {
   const queryClient = useQueryClient()
   const [brightnessDraft, setBrightnessDraft] = useState<number | null>(null)
   const [temperatureDraft, setTemperatureDraft] = useState<number | null>(null)
@@ -55,13 +55,12 @@ export default function GlobalLightControls({ lamps, loading }: { lamps: Lamp[];
   })
   const disabled = lamps.length === 0 || action.isPending
 
-  return <Card asChild className="gap-0 p-4"><section>
-    <div className="mb-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+  return <Card asChild className="gap-0 p-4 desktop:gap-4 desktop:p-5"><section aria-label="All lights">
+    <div className="mb-3 grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 desktop:mb-0 desktop:gap-3">
       <div className="min-w-0">
-        <h2 className="mb-1 text-base font-semibold">All lights</h2>
+        <h2 className="mb-1 text-base font-semibold desktop:text-lg">All lights</h2>
         <p className="text-xs text-muted-foreground">
-          {loading ? 'Loading lamps…' : lamps.length === 0 ? 'Add a lamp on the Devices page to control it here.'
-            : `${lamps.length} ${lamps.length === 1 ? 'lamp' : 'lamps'} · ${onCount} on${available.length < lamps.length ? ` · ${lamps.length - available.length} unavailable` : ''}`}
+          {`${lamps.length} ${lamps.length === 1 ? 'lamp' : 'lamps'} · ${onCount} on${available.length < lamps.length ? ` · ${lamps.length - available.length} unavailable` : ''}`}
         </p>
       </div>
       <Input className="h-10 w-12 cursor-pointer p-1" aria-label="All lamps color" title="All lamps color"
@@ -73,7 +72,7 @@ export default function GlobalLightControls({ lamps, loading }: { lamps: Lamp[];
         <Power size={19} />
       </Button>
     </div>
-    <div className="space-y-3">
+    <div className="space-y-3 desktop:space-y-5">
       <div>
         <div className="mb-1 flex items-center justify-between text-sm"><span>Brightness</span><span className="font-mono">{brightness}%</span></div>
         <LampSlider aria-label="All lamps brightness" tone="brightness" min={1} max={100} value={[brightness]} disabled={disabled} onValueChange={([value]) => setBrightnessDraft(value)}

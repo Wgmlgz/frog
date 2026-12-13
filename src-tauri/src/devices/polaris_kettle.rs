@@ -33,12 +33,22 @@ const NIGHT_LIGHT: u8 = 50;
 const NIGHT_COLOR: u8 = 66;
 const PING: u8 = 255;
 
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+fn default_quick_temperatures() -> [u8; 3] {
+    [70, 80, 100]
+}
+
+fn valid_target(temperature: u8) -> bool {
+    (30..=100).contains(&temperature) && temperature % 5 == 0
+}
+
+#[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct KettleConfig {
     pub ip: Ipv4Addr,
     pub mac: String,
     model_id: u16,
     token: String,
+    #[serde(default = "default_quick_temperatures")]
+    pub quick_temperatures: [u8; 3],
 }
 
 impl KettleConfig {
@@ -52,7 +62,15 @@ impl KettleConfig {
         {
             return Err("Invalid Polaris kettle settings".into());
         }
+        if !self.quick_temperatures.into_iter().all(valid_target) {
+            return Err("Choose temperatures from 30 to 100 °C in steps of 5 °C".into());
+        }
         Ok(())
+    }
+
+    fn same_connection(&self, other: &Self) -> bool {
+        self.ip == other.ip && self.mac == other.mac
+            && self.model_id == other.model_id && self.token == other.token
     }
 }
 
@@ -475,7 +493,7 @@ impl Session {
                 }
                 if matches!(mode, 3 | 4) {
                     let temperature = target
-                        .filter(|value| (30..=100).contains(value) && value % 5 == 0)
+                        .filter(|value| valid_target(*value))
                         .ok_or("Choose a temperature from 30 to 100 °C in steps of 5 °C")?;
                     self.command(&[TARGET, temperature, 0])?;
                 }
@@ -539,6 +557,7 @@ pub(crate) async fn add_polaris_kettle(
             .pop().ok_or("No Polaris kettle answered at that IP address")?;
         let settings = KettleConfig {
             ip, token: read_token(&share, &endpoint)?, mac: endpoint.mac.clone(), model_id: endpoint.model_id,
+            quick_temperatures: default_quick_temperatures(),
         };
         let sessions = app.state::<Sessions>();
         let mut sessions = sessions.0.lock().map_err(|e| e.to_string())?;
@@ -560,6 +579,21 @@ pub(crate) async fn add_polaris_kettle(
 }
 
 #[tauri::command]
+pub(crate) fn set_kettle_quick_temperatures(
+    app: AppHandle,
+    device_id: String,
+    temperatures: [u8; 3],
+) -> Result<(), String> {
+    config::update(&app, |store| {
+        let DeviceSettings::PolarisKettle(settings) = &mut store.device_mut(&device_id)?.settings else {
+            return Err("Selected device is not a Polaris kettle".into());
+        };
+        settings.quick_temperatures = temperatures;
+        Ok(())
+    })
+}
+
+#[tauri::command]
 pub(crate) async fn polaris_kettle(
     app: AppHandle,
     device_id: String,
@@ -575,7 +609,7 @@ pub(crate) async fn polaris_kettle(
         sessions.retain(|id, _| store.devices.iter().any(|device| &device.id == id));
         let mut session = match sessions.remove(&device_id) {
             Some((saved, mut session))
-                if &saved == settings && session.last_used.elapsed() < Duration::from_secs(10) =>
+                if saved.same_connection(settings) && session.last_used.elapsed() < Duration::from_secs(10) =>
             {
                 // Check liveness before sending a write. Reconnect if the kettle returned to its base.
                 if session.command(&[PING]).is_ok() {
@@ -623,6 +657,7 @@ mod tests {
             mac: endpoint.mac.clone(),
             model_id: endpoint.model_id,
             token: read_token(&share, &endpoint).unwrap(),
+            quick_temperatures: default_quick_temperatures(),
         };
         let mut session = Session::connect(&settings, endpoint).unwrap();
         session.command(&[PING]).unwrap();

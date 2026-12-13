@@ -5,15 +5,15 @@ import { ChevronRight } from 'lucide-react'
 import { toast } from 'sonner'
 import GateIcon from './GateIcon'
 import type { Device } from '../types'
-import { GateSnapshot } from './GateFeed'
+import { GatePreviewRefresh, GateSnapshot } from './GateFeed'
 import GateOpenButton from './GateOpenButton'
 import { intelpark, message, useGate } from './intelpark'
 
-const headerButton = 'h-12 w-full min-w-0 flex-col gap-1 px-0.5 text-[11px] leading-none has-[>svg]:px-0.5'
+const headerButton = 'h-12 w-full min-w-0 flex-col gap-1 px-0.5 text-[11px] leading-none has-[>svg]:px-0.5 desktop:h-14 desktop:text-xs'
 
-export default function GateQuickControls({ gates, loading, selectedId, onSelect, onDetails, onAdd }: {
-  gates: Device[]; loading: boolean; selectedId: string | null; onSelect: (deviceId: string) => void
-  onDetails: (deviceId: string) => void; onAdd: () => void
+export default function GateQuickControls({ gates, selectedId, onSelect, onDetails }: {
+  gates: Device[]; selectedId: string | null; onSelect: (deviceId: string) => void
+  onDetails: (deviceId: string) => void
 }) {
   const gateButtons = gates.map(item => ({
     item,
@@ -38,15 +38,17 @@ export default function GateQuickControls({ gates, loading, selectedId, onSelect
   })
   const openableIds = targets.data ?? []
 
-  return <Card asChild className="min-w-0 gap-0 p-3"><section aria-label="Gates">
+  if (!selected) return null
+
+  return <Card asChild className="min-w-0 gap-0 p-3 desktop:p-5"><section aria-label="Gates">
     <div className="mb-3 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-2">
       <div>
-        <h2 className="mb-1 text-base font-semibold">Gates</h2>
+        <h2 className="mb-1 text-base font-semibold desktop:text-lg">Gates</h2>
         <p className="text-xs text-muted-foreground">
-          {loading ? 'Loading gates…' : `${gates.length} ${gates.length === 1 ? 'gate' : 'gates'}`}
+          {gates.length} {gates.length === 1 ? 'gate' : 'gates'}
         </p>
       </div>
-      {selected && <div className="grid min-w-0 grid-cols-3 gap-1">
+      <div className="grid min-w-0 grid-cols-3 gap-1 desktop:gap-2">
         <GateOpenButton key={selected.id} gate={selected} disabled={!gate.data} compact className={headerButton} />
         <Button size="sm" variant="outline" className={headerButton} onClick={() => onDetails(selected.id)}>
           <ChevronRight aria-hidden="true" />
@@ -57,18 +59,21 @@ export default function GateQuickControls({ gates, loading, selectedId, onSelect
           <GateIcon aria-hidden="true" />
           <span className="max-w-full truncate">{openAll.isPending ? 'Sending…' : 'Open all'}</span>
         </Button>
-      </div>}
+      </div>
     </div>
-    {selected ? <div className="flex flex-1 flex-col gap-3">
+    <div className="flex flex-1 flex-col gap-3">
       <div className="grid grid-cols-[minmax(0,1fr)_2.25rem] gap-2">
         <div className="relative aspect-video min-w-0 overflow-hidden rounded-lg bg-muted">
           {gate.data?.snapshot ? <>
-            <GateSnapshot key={selected.id} ticket={gate.data.snapshot} name={selected.name} cover />
-            <span className="pointer-events-none absolute left-2 top-2 max-w-[calc(100%-1rem)] truncate rounded bg-black/70 px-2 py-1 text-xs text-white" title={selected.name}>{selected.name}</span>
+            <GateSnapshot key={selected.id} ticket={gate.data.snapshot} name={selected.name} refreshAt={gate.dataUpdatedAt} cover />
+            <span className="pointer-events-none absolute left-2 top-2 max-w-[calc(100%-3.75rem)] truncate rounded bg-black/70 px-2 py-1 text-xs text-white" title={selected.name}>{selected.name}</span>
           </> : <p role={gate.error ? 'alert' : 'status'} className="absolute inset-0 grid place-content-center gap-1 px-3 text-center text-xs text-muted-foreground">
             <span className="font-medium text-foreground">{selected.name}</span>
             {gate.error ? message(gate.error) : gate.isPending ? 'Loading snapshot…' : 'See gate details for available feeds.'}
           </p>}
+          <div className="absolute right-2 top-2">
+            <GatePreviewRefresh refreshing={gate.isFetching} onRefresh={() => void gate.refetch()} />
+          </div>
         </div>
         <div className="relative">
           <div role="group" aria-label="Select gate" className="absolute inset-0 flex flex-col items-center gap-0.5 overflow-y-auto">
@@ -79,10 +84,6 @@ export default function GateQuickControls({ gates, loading, selectedId, onSelect
           </div>
         </div>
       </div>
-    </div> : <div className="my-auto flex flex-col items-center gap-3 py-5 text-muted-foreground">
-      <GateIcon className="size-7" aria-hidden="true" />
-      {loading ? <p className="text-sm" role="status">Finding saved gates…</p> :
-        <Button variant="outline" onClick={onAdd}>Add a gate</Button>}
-    </div>}
+    </div>
   </section></Card>
 }

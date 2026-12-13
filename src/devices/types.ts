@@ -3,6 +3,7 @@ export type Device = {
   name: string
   type: 'tv' | 'bedside_lamp' | 'color_bulb' | 'gate' | 'polaris_kettle'
   address: string
+  quick_temperatures?: [number, number, number]
 }
 
 export function isLamp(device: Device) {

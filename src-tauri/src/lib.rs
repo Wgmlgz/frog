@@ -43,6 +43,7 @@ pub fn run() {
         discovery::probe_device,
         polaris_kettle::add_polaris_kettle,
         polaris_kettle::polaris_kettle,
+        polaris_kettle::set_kettle_quick_temperatures,
         config::remove_device,
         config::rename_device,
         config::export_config_to_clipboard,

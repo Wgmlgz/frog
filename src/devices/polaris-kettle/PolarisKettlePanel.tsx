@@ -12,7 +12,10 @@ import { Clock, Flame, RefreshCw, Square, Thermometer, Trash2 } from 'lucide-rea
 import { useState } from 'react'
 import { toast } from 'sonner'
 import type { Device } from '../types'
-import { kettleQuery, kettleTemperatures, useKettleCommand } from './polaris-kettle'
+import {
+  defaultKettleQuickTemperatures, kettleQuery, kettleStatusBackground, kettleTargetMax,
+  kettleTargetMin, kettleTargetStep, kettleTemperatures, useKettleCommand,
+} from './polaris-kettle'
 import TemperatureCurve from './TemperatureCurve'
 
 const settings = [
@@ -53,13 +56,6 @@ const channelsByLength: Record<number, string[]> = {
   4: ['Program', 'Red', 'Green', 'Blue'],
 }
 const hex = (bytes: number[]) => bytes.map(value => value.toString(16).padStart(2, '0')).join('')
-
-function statusBackground(temperature: number, phase: string) {
-  const warm = Math.min(1, Math.max(0, (temperature - 20) / 80))
-  const hue = 215 - warm * 205
-  const strength = phase === 'heating' ? 0.30 : phase === 'holding' ? 0.22 : 0.11
-  return `linear-gradient(112deg, hsl(${hue} 90% 50% / ${strength}), hsl(${hue} 85% 50% / ${strength / 4}) 67%, transparent)`
-}
 
 function etaLabel(seconds: number | null) {
   if (seconds === null) return 'Measuring heating rate…'
@@ -102,8 +98,58 @@ function NightColor({ channels, disabled, onSave }: {
   </form>
 }
 
-export default function PolarisKettlePanel({ device, onRenamed, onRemove, isRemoving }: {
-  device: Device; onRenamed: (device: Device) => void; onRemove: () => void; isRemoving: boolean
+type QuickTemperatures = NonNullable<Device['quick_temperatures']>
+
+function QuickTemperatureSettings({ device, onSave, disabled }: {
+  device: Device; onSave: (temperatures: QuickTemperatures) => void; disabled: boolean
+}) {
+  const [draft, setDraft] = useState<string[] | null>(null)
+  const saved = device.quick_temperatures ?? defaultKettleQuickTemperatures
+  const values = draft ?? saved.map(String)
+  const [first, second, third] = values.map(Number)
+  const temperatures: QuickTemperatures = [first, second, third]
+  const valid = temperatures.every(value =>
+    value >= kettleTargetMin && value <= kettleTargetMax && value % kettleTargetStep === 0)
+  const save = useMutation({
+    mutationFn: (next: QuickTemperatures) => invoke<void>('set_kettle_quick_temperatures', {
+      deviceId: device.id, temperatures: next,
+    }),
+    onSuccess: (_, next) => {
+      onSave(next)
+      setDraft(null)
+      toast.success('Quick temperatures saved')
+    },
+    onError: error => toast.error(String(error)),
+  })
+  const canSave = !disabled && !save.isPending && valid && temperatures.some((value, index) => value !== saved[index])
+
+  return <Card className="gap-0 p-5">
+    <form className="grid gap-3" onSubmit={event => {
+      event.preventDefault()
+      if (canSave) save.mutate(temperatures)
+    }}>
+      <fieldset className="min-w-0">
+        <legend className="mb-1 text-sm font-semibold">Quick temperatures</legend>
+        <p id="kettle-quick-help" className="mb-3 text-xs text-muted-foreground">
+          Set the three buttons on Main from {kettleTargetMin} to {kettleTargetMax} °C in steps of {kettleTargetStep} °C.
+        </p>
+        <div className="grid grid-cols-3 gap-2">
+          {values.map((value, index) => <Label key={index} className="grid gap-2 text-xs">
+            Button {index + 1} (°C)
+            <Input type="number" min={kettleTargetMin} max={kettleTargetMax} step={kettleTargetStep} required
+              aria-describedby="kettle-quick-help" value={value} disabled={disabled || save.isPending}
+              onChange={event => setDraft(values.map((current, position) => position === index ? event.target.value : current))} />
+          </Label>)}
+        </div>
+      </fieldset>
+      <Button type="submit" variant="outline" className="justify-self-start" disabled={!canSave}>Save quick temperatures</Button>
+    </form>
+  </Card>
+}
+
+export default function PolarisKettlePanel({ device, onUpdated, onRemove, isRemoving }: {
+  device: Device; onUpdated: (changes: Partial<Pick<Device, 'name' | 'quick_temperatures'>>) => void
+  onRemove: () => void; isRemoving: boolean
 }) {
   const [mode, setMode] = useState(3)
   const [target, setTarget] = useState<number | null>(null)
@@ -114,7 +160,7 @@ export default function PolarisKettlePanel({ device, onRenamed, onRemove, isRemo
   const rename = useMutation({
     mutationFn: (nextName: string) => invoke<Device>('rename_device', { deviceId: device.id, name: nextName }),
     onSuccess: updated => {
-      onRenamed(updated)
+      onUpdated({ name: updated.name })
       setNameDraft(null)
       toast.success('Device renamed')
     },
@@ -126,11 +172,9 @@ export default function PolarisKettlePanel({ device, onRenamed, onRemove, isRemo
   const state = status.data
   const disabled = command.isPending || status.isError
   const canSetTemperature = mode === 3 || mode === 4
-  const deviceTarget = Math.round((state?.target ?? 80) / 5) * 5
-  const selectedTarget = target ?? (deviceTarget >= 30 && deviceTarget <= 100 ? deviceTarget : 80)
-  const background = state?.temperature != null && !state.error && !status.isError
-    ? statusBackground(state.temperature, state.phase)
-    : undefined
+  const deviceTarget = Math.round((state?.target ?? 80) / kettleTargetStep) * kettleTargetStep
+  const selectedTarget = target ?? (deviceTarget >= kettleTargetMin && deviceTarget <= kettleTargetMax ? deviceTarget : 80)
+  const background = kettleStatusBackground(state, status.isError)
   const historyTime = Math.max(status.dataUpdatedAt, status.errorUpdatedAt, timeline.samples.at(-1)?.[0] ?? 0)
 
   return <Tabs defaultValue="controls" className="gap-3">
@@ -138,7 +182,7 @@ export default function PolarisKettlePanel({ device, onRenamed, onRemove, isRemo
       <TabsTrigger value="controls">Controls</TabsTrigger>
       <TabsTrigger value="settings">Settings</TabsTrigger>
     </TabsList>
-    <TabsContent value="controls" className="space-y-4">
+    <TabsContent value="controls" className="data-[state=active]:grid items-start gap-4 @min-[46rem]:has-[fieldset]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
       <Card className="gap-4 p-5" style={{ backgroundImage: background }}>
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -187,7 +231,7 @@ export default function PolarisKettlePanel({ device, onRenamed, onRemove, isRemo
                 <span className="text-sm font-medium">Target temperature</span>
                 <span className="text-sm font-semibold tabular-nums">{selectedTarget} °C</span>
               </div>
-              <Slider min={30} max={100} step={5} value={[selectedTarget]} disabled={disabled}
+              <Slider min={kettleTargetMin} max={kettleTargetMax} step={kettleTargetStep} value={[selectedTarget]} disabled={disabled}
                 aria-label="Target temperature in degrees Celsius"
                 onValueChange={([value]) => {
                   if (value === undefined) return
@@ -195,7 +239,7 @@ export default function PolarisKettlePanel({ device, onRenamed, onRemove, isRemo
                   setPreset('')
                 }} />
               <div className="flex justify-between text-xs text-muted-foreground" aria-hidden="true">
-                <span>30 °C</span><span>100 °C</span>
+                <span>{kettleTargetMin} °C</span><span>{kettleTargetMax} °C</span>
               </div>
             </div>
             <Label className="grid gap-2">
@@ -236,6 +280,8 @@ export default function PolarisKettlePanel({ device, onRenamed, onRemove, isRemo
           </div>
         </form>
       </Card>
+      <QuickTemperatureSettings device={device} disabled={isRemoving}
+        onSave={quick_temperatures => onUpdated({ quick_temperatures })} />
       {status.isPending && <p role="status" className="text-sm text-muted-foreground">Connecting over Wi-Fi…</p>}
       {status.isError && <p role="status" className="text-sm text-destructive">{String(status.error)}</p>}
       {state && (settings.some(([type]) => state[type] !== null) || state.night_color) && <Card className="gap-3 p-5">

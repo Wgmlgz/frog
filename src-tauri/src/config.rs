@@ -64,6 +64,8 @@ pub(crate) struct DeviceSummary {
     #[serde(rename = "type")]
     device_type: &'static str,
     address: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    quick_temperatures: Option<[u8; 3]>,
 }
 
 impl From<&DeviceEntry> for DeviceSummary {
@@ -80,6 +82,10 @@ impl From<&DeviceEntry> for DeviceSummary {
             name: device.name.clone(),
             device_type,
             address,
+            quick_temperatures: match &device.settings {
+                DeviceSettings::PolarisKettle(settings) => Some(settings.quick_temperatures),
+                _ => None,
+            },
         }
     }
 }
@@ -479,6 +485,35 @@ mod tests {
         assert_eq!(lamp.token, "0123456789abcdef0123456789abcdef");
         assert_eq!(lamp.last_brightness, Some(73));
         assert!(!text.contains("root_key_path"));
+    }
+
+    #[test]
+    fn kettle_quick_temperatures_default_and_round_trip() {
+        let legacy = r#"
+version = 1
+
+[[devices]]
+id = "764981b2-d8c5-4db4-b0aa-75bdaeab15a4"
+name = "Kettle"
+
+[devices.settings]
+type = "polaris_kettle"
+ip = "192.0.2.1"
+mac = "0123456789ab"
+model_id = 29
+token = "0123456789abcdef0123456789abcdef"
+"#;
+        let mut config = parse(legacy).unwrap();
+        let DeviceSettings::PolarisKettle(settings) = &mut config.devices[0].settings else {
+            panic!("expected a kettle")
+        };
+        assert_eq!(settings.quick_temperatures, [70, 80, 100]);
+        settings.quick_temperatures = [45, 80, 95];
+        let saved = toml::to_string_pretty(&config).unwrap();
+        let restored = parse(&saved).unwrap();
+        let summary = DeviceSummary::from(&restored.devices[0]);
+        assert_eq!(summary.quick_temperatures, Some([45, 80, 95]));
+        assert!(parse(&format!("{legacy}quick_temperatures = [46, 80, 95]\n")).is_err());
     }
 
     #[test]
