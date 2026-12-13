@@ -24,10 +24,12 @@ export default function GateQuickControls({ gates, loading, selectedId, onSelect
   const targets = useQuery({
     queryKey: ['intelpark', 'openable-gates', gates.map(gate => gate.id).sort()],
     queryFn: () => intelpark('openable_gates'),
+    networkMode: 'always',
     enabled: gates.length > 0,
   })
   const openAll = useMutation({
     mutationFn: (deviceIds: string[]) => intelpark('open_gates', { deviceIds }),
+    networkMode: 'always',
     onSuccess: ({ accepted, total }) => {
       if (accepted === total) toast.success(`Intelpark accepted all ${total} opening commands`)
       else toast.error(`Intelpark accepted ${accepted} of ${total} opening commands`)

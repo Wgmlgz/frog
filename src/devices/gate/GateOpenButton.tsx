@@ -10,6 +10,7 @@ export default function GateOpenButton({ gate, disabled, className, compact = fa
 }) {
   const open = useMutation({
     mutationFn: () => intelpark('open_gate', { deviceId: gate.id }),
+    networkMode: 'always',
     onSuccess: () => toast.success('Intelpark accepted the open command'),
     onError: error => toast.error(message(error)),
   })
