@@ -82,6 +82,6 @@ export function useGate(deviceId?: string) {
     queryFn: deviceId ? () => intelpark('gate', { deviceId }) : skipToken,
     refetchInterval: 13 * 60 * 1000,
     staleTime: 60 * 1000,
-    retry: false,
+    retry: (count, error) => count < 1 && message(error) === 'Intelpark connection failed',
   })
 }

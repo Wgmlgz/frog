@@ -4,15 +4,20 @@ import { useEffect, useRef, useState } from 'react'
 
 type Images = { shown?: string; next?: string; failed?: boolean }
 
+const SNAPSHOT_INTERVAL = 3_000
+// Give the proxy time to return its 25-second upstream timeout.
+const SNAPSHOT_DEADLINE = 27_000
+
 export function GateSnapshot({ ticket, name, cover = false }: { ticket: string; name: string; cover?: boolean }) {
   const [images, setImages] = useState<Images>({})
   useEffect(() => {
-    const url = convertFileSrc(ticket, 'gate-media')
+    const url = `${convertFileSrc(ticket, 'gate-media')}?t=`
     const update = () => {
       if (document.hidden) return
-      setImages(current => current.next ? current : { ...current, next: `${url}?t=${Date.now()}` })
+      const source = `${url}${Date.now()}`
+      setImages(current => current.next?.startsWith(url) ? current : { ...current, next: source })
     }
-    const timer = window.setInterval(update, 5000)
+    const timer = window.setInterval(update, SNAPSHOT_INTERVAL)
     // Schedule immediately while leaving the effect free of synchronous state updates.
     const first = window.setTimeout(update, 0)
     document.addEventListener('visibilitychange', update)
@@ -22,6 +27,15 @@ export function GateSnapshot({ ticket, name, cover = false }: { ticket: string; 
       document.removeEventListener('visibilitychange', update)
     }
   }, [ticket])
+
+  useEffect(() => {
+    const source = images.next
+    if (!source) return
+    const timeout = window.setTimeout(() => {
+      setImages(current => current.next === source ? { shown: current.shown, failed: true } : current)
+    }, SNAPSHOT_DEADLINE)
+    return () => window.clearTimeout(timeout)
+  }, [images.next])
 
   return <>
     {[images.shown, images.next].map(source => source && <img key={source} src={source}

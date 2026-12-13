@@ -1,4 +1,4 @@
-use reqwest::{Client, Url};
+use reqwest::{redirect::Policy, Client, Url};
 use std::{
     collections::VecDeque,
     sync::{Mutex, OnceLock},
@@ -14,6 +14,8 @@ const TTL: Duration = Duration::from_secs(15 * 60);
 const MAX_TICKETS: usize = 8192;
 const MAX_PLAYLIST: usize = 2 * 1024 * 1024;
 const MAX_MEDIA: usize = 24 * 1024 * 1024;
+// Android's custom-protocol handler waits at most 30 seconds for the response.
+const SNAPSHOT_BUDGET: Duration = Duration::from_secs(25);
 
 #[derive(Clone)]
 struct Source {
@@ -26,6 +28,7 @@ struct Source {
 pub(crate) struct Media {
     tickets: Mutex<VecDeque<(Uuid, Source)>>,
     client: OnceLock<Client>,
+    snapshot_client: OnceLock<Client>,
 }
 
 impl Media {
@@ -97,6 +100,24 @@ impl Media {
         self.client
             .get()
             .ok_or_else(|| "Could not initialize the Intelpark media connection".into())
+    }
+
+    fn snapshot_client(&self) -> Result<&Client, reqwest::Error> {
+        if let Some(client) = self.snapshot_client.get() {
+            return Ok(client);
+        }
+        let client = Client::builder()
+            .connect_timeout(Duration::from_secs(20))
+            .referer(false)
+            .redirect(Policy::custom(|attempt| {
+                if validate(attempt.url().clone()).is_some() {
+                    Policy::default().redirect(attempt)
+                } else {
+                    attempt.error("Unsupported Intelpark snapshot redirect")
+                }
+            }))
+            .build()?;
+        Ok(self.snapshot_client.get_or_init(|| client))
     }
 
     fn child(&self, parent: &Source, uri: &str) -> Option<String> {
@@ -172,6 +193,44 @@ fn response(status: StatusCode, mime: &str, body: Vec<u8>) -> Response<Vec<u8>> 
         .expect("static media response headers")
 }
 
+async fn fetch_snapshot(client: &Client, url: &Url) -> Option<Response<Vec<u8>>> {
+    let mut retried = false;
+    let upstream = loop {
+        match client
+            .get(url.clone())
+            .header(header::ACCEPT_ENCODING, "identity")
+            .send()
+            .await
+        {
+            Ok(upstream) => break upstream,
+            Err(error) if !retried && (error.is_connect() || error.is_request()) => {
+                retried = true;
+            }
+            Err(_) => return None,
+        }
+    };
+    let status = upstream.status();
+    if status != StatusCode::OK && status != StatusCode::PARTIAL_CONTENT {
+        return None;
+    }
+    let mime = match media_type(upstream.headers()) {
+        "image/jpeg" => "image/jpeg",
+        "image/png" => "image/png",
+        "image/webp" => "image/webp",
+        _ => return None,
+    };
+    let data = super::gate::collect(upstream, MAX_MEDIA).await.ok()?;
+    Some(response(status, mime, data))
+}
+
+fn media_type(headers: &header::HeaderMap) -> &str {
+    headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.split(';').next())
+        .unwrap_or_default()
+}
+
 pub(crate) async fn serve(app: &AppHandle, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
     let media = app.state::<Media>();
     let error = |status| response(status, "text/plain", Vec::new());
@@ -184,6 +243,16 @@ pub(crate) async fn serve(app: &AppHandle, request: Request<Vec<u8>>) -> Respons
     let Some(source) = media.get(request.uri().path().trim_start_matches('/')) else {
         return error(StatusCode::NOT_FOUND);
     };
+    if source.image {
+        let Ok(client) = media.snapshot_client() else {
+            return error(StatusCode::BAD_GATEWAY);
+        };
+        return tokio::time::timeout(SNAPSHOT_BUDGET, fetch_snapshot(client, &source.url))
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| error(StatusCode::BAD_GATEWAY));
+    }
     let Ok(client) = media.client() else {
         return error(StatusCode::BAD_GATEWAY);
     };
@@ -191,7 +260,7 @@ pub(crate) async fn serve(app: &AppHandle, request: Request<Vec<u8>>) -> Respons
     let mut fetch = client
         .get(source.url.clone())
         .header(header::ACCEPT_ENCODING, "identity");
-    if !source.image && !is_playlist {
+    if !is_playlist {
         if let Some(range) = request.headers().get(header::RANGE) {
             fetch = fetch.header(header::RANGE, range);
         }
@@ -204,20 +273,12 @@ pub(crate) async fn serve(app: &AppHandle, request: Request<Vec<u8>>) -> Respons
         return error(StatusCode::BAD_GATEWAY);
     }
     let headers = upstream.headers().clone();
-    let mime = headers
-        .get(header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.split(';').next())
-        .unwrap_or_default();
-    if source.image && !matches!(mime, "image/jpeg" | "image/png" | "image/webp") {
-        return error(StatusCode::BAD_GATEWAY);
-    }
-    let playlist = !source.image
-        && (is_playlist
-            || matches!(
-                mime,
-                "application/vnd.apple.mpegurl" | "application/x-mpegurl"
-            ));
+    let mime = media_type(&headers);
+    let playlist = is_playlist
+        || matches!(
+            mime,
+            "application/vnd.apple.mpegurl" | "application/x-mpegurl"
+        );
     let Ok(data) =
         super::gate::collect(upstream, if playlist { MAX_PLAYLIST } else { MAX_MEDIA }).await
     else {
@@ -249,6 +310,42 @@ pub(crate) async fn serve(app: &AppHandle, request: Request<Vec<u8>>) -> Respons
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{
+        io::{BufRead, BufReader, Write},
+        net::TcpListener,
+        thread,
+    };
+
+    #[test]
+    fn snapshot_retries_a_connection_closed_before_response() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = Url::parse(&format!(
+            "http://{}/snapshot",
+            listener.local_addr().unwrap()
+        ))
+        .unwrap();
+        let server = thread::spawn(move || {
+            for reply in [
+                &b""[..],
+                &b"HTTP/1.1 200 OK\r\nContent-Type: image/jpeg\r\nContent-Length: 4\r\nConnection: close\r\n\r\n\xff\xd8\xff\xd9"[..],
+            ] {
+                let (mut socket, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(&socket);
+                let mut line = String::new();
+                while reader.read_line(&mut line).unwrap() > 0 && line != "\r\n" {
+                    line.clear();
+                }
+                socket.write_all(reply).unwrap();
+            }
+        });
+
+        let client = Client::builder().no_proxy().build().unwrap();
+        let result = tauri::async_runtime::block_on(fetch_snapshot(&client, &url)).unwrap();
+        assert_eq!(result.status(), StatusCode::OK);
+        assert_eq!(result.headers()[header::CONTENT_TYPE], "image/jpeg");
+        assert_eq!(result.body().as_slice(), b"\xff\xd8\xff\xd9");
+        server.join().unwrap();
+    }
 
     #[test]
     fn playlist_routes_segments_and_keys_without_exposing_the_token() {
