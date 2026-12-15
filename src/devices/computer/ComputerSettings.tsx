@@ -25,9 +25,10 @@ const defaults: ComputerOptions = {
   host: '', port: 22, os: 'windows', transport: 'ssh', username: '', fingerprint: '', mac: '', broadcast: '255.255.255.255',
 }
 
-export default function ComputerSettings({ device, settings = defaults, onSaved, onCancel }: {
+export default function ComputerSettings({ device, settings = defaults, disabled, onSaved, onCancel }: {
   device?: Device
   settings?: ComputerOptions
+  disabled?: boolean
   onSaved: (updated: Device) => void
   onCancel: () => void
 }) {
@@ -40,6 +41,7 @@ export default function ComputerSettings({ device, settings = defaults, onSaved,
     setOptions(current => ({ ...current, [key]: value }))
   }
   const save = useMutation({
+    mutationKey: ['save-computer', device?.id],
     mutationFn: () => invoke<Device>('save_computer', {
       deviceId: device?.id ?? null,
       name,
@@ -55,7 +57,7 @@ export default function ComputerSettings({ device, settings = defaults, onSaved,
   return <Card className="p-5">
     <form className="space-y-4" onSubmit={event => {
       event.preventDefault()
-      if (!save.isPending) save.mutate()
+      if (!disabled && !save.isPending) save.mutate()
     }}>
       <h2 className="font-semibold">{device ? 'Connection settings' : 'Add a computer'}</h2>
 
@@ -128,7 +130,7 @@ export default function ComputerSettings({ device, settings = defaults, onSaved,
       <p className="text-xs text-muted-foreground">Use the wired adapter’s MAC. Wake depends on the computer and its power state.</p>
       {save.isError && <p role="alert" className="text-sm text-destructive">{String(save.error)}</p>}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={save.isPending}>{save.isPending ? 'Saving…' : device ? 'Save settings' : 'Add computer'}</Button>
+        <Button type="submit" disabled={disabled || save.isPending}>{save.isPending ? 'Saving…' : device ? 'Save settings' : 'Add computer'}</Button>
         <Button type="button" variant="outline" disabled={save.isPending} onClick={onCancel}>Cancel</Button>
       </div>
     </form>
