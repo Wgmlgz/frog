@@ -1,20 +1,11 @@
-import LampSlider from './LampSlider'
-import { Card } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import LampControlsCard from './LampControlsCard'
+import { activeLampRgb, confirmedLampState, type LampCommand, type LampState } from './lampState'
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
 import { invoke } from '@tauri-apps/api/core'
-import { Power } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
 type Lamp = { id: string; name: string }
-type LampState = { power: boolean; brightness: number; temperature: number; rgb: number | null }
-type LampCommand =
-  | { name: 'set_lamp_power'; args: { on: boolean } }
-  | { name: 'set_lamp_brightness'; args: { brightness: number } }
-  | { name: 'set_lamp_temperature'; args: { temperature: number } }
-  | { name: 'set_lamp_rgb'; args: { rgb: number } }
 
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
 
@@ -28,21 +19,35 @@ export default function GlobalLightControls({ lamps }: { lamps: Lamp[] }) {
     refetchInterval: 10000,
   })) })
   const available = states.flatMap(state => state.data ? [state.data] : [])
-  const onCount = available.filter(state => state.power).length
+  const active = available.filter(state => state.power)
+  const onCount = active.length
   const allOn = available.length === lamps.length && onCount === lamps.length
   const average = (values: number[], fallback: number) => values.length
     ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length)
     : fallback
   const brightness = brightnessDraft ?? average(available.map(state => state.brightness), 100)
-  const temperature = temperatureDraft ?? average(available.map(state => state.temperature), 1700)
-  const color = `#${(available.find(state => state.rgb !== null)?.rgb ?? 0xffffff).toString(16).padStart(6, '0')}`
+  const temperature = temperatureDraft ?? average(available.flatMap(state => state.temperature ?? []), 1700)
+  const rgb = available.find(state => state.rgb !== null)?.rgb ?? null
+  const light = onCount ? {
+    rgb: temperatureDraft === null ? active.map(activeLampRgb).find(color => color !== null) ?? null : null,
+    brightness: brightnessDraft ?? average(active.map(state => state.brightness), brightness),
+    temperature: temperatureDraft ?? average(active.flatMap(state => state.temperature ?? []), temperature),
+  } : null
 
   const action = useMutation({
     mutationFn: async (command: LampCommand) => {
-      const results = await Promise.allSettled(lamps.map(lamp =>
-        invoke<LampState>(command.name, { deviceId: lamp.id, ...command.args })))
-      const failures = results.flatMap((result, index) => result.status === 'rejected'
-        ? [`${lamps[index].name}: ${message(result.reason)}`] : [])
+      const results = await Promise.allSettled(lamps.map(async lamp => {
+        const queryKey = ['lamp-state', lamp.id]
+        const data = await invoke<LampState>(command.name, { deviceId: lamp.id, ...command.args })
+        await queryClient.cancelQueries({ queryKey })
+        queryClient.setQueryData(queryKey, confirmedLampState(data, command))
+      }))
+      const failures = results.flatMap((result, index) => {
+        if (result.status === 'fulfilled') return []
+        const lamp = lamps[index]
+        void queryClient.invalidateQueries({ queryKey: ['lamp-state', lamp.id] })
+        return [`${lamp.name}: ${message(result.reason)}`]
+      })
       if (failures.length) throw new Error(failures.join('; '))
     },
     onSuccess: () => toast.success(`Updated ${lamps.length} ${lamps.length === 1 ? 'lamp' : 'lamps'}`),
@@ -50,39 +55,16 @@ export default function GlobalLightControls({ lamps }: { lamps: Lamp[] }) {
     onSettled: () => {
       setBrightnessDraft(null)
       setTemperatureDraft(null)
-      void Promise.all(lamps.map(lamp => queryClient.invalidateQueries({ queryKey: ['lamp-state', lamp.id] })))
     },
   })
-  const disabled = lamps.length === 0 || action.isPending
+  const disabled = lamps.length === 0
 
-  return <Card asChild className="gap-0 p-4 desktop:gap-4 desktop:p-5"><section aria-label="All lights">
-    <div className="mb-3 grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 desktop:mb-0 desktop:gap-3">
-      <div className="min-w-0">
-        <h2 className="mb-1 text-base font-semibold desktop:text-lg">All lights</h2>
-        <p className="text-xs text-muted-foreground">
-          {`${lamps.length} ${lamps.length === 1 ? 'lamp' : 'lamps'} · ${onCount} on${available.length < lamps.length ? ` · ${lamps.length - available.length} unavailable` : ''}`}
-        </p>
-      </div>
-      <Input className="h-10 w-12 cursor-pointer p-1" aria-label="All lamps color" title="All lamps color"
-        type="color" value={color} disabled={disabled}
-        onChange={event => action.mutate({ name: 'set_lamp_rgb', args: { rgb: Number.parseInt(event.target.value.slice(1), 16) } })} />
-      <Button variant={allOn ? 'default' : 'outline'} size="icon-lg" className="justify-self-end"
-        aria-pressed={allOn} aria-label={allOn ? 'Turn all lamps off' : 'Turn all lamps on'}
-        disabled={disabled} onClick={() => action.mutate({ name: 'set_lamp_power', args: { on: !allOn } })}>
-        <Power size={19} />
-      </Button>
-    </div>
-    <div className="space-y-3 desktop:space-y-5">
-      <div>
-        <div className="mb-1 flex items-center justify-between text-sm"><span>Brightness</span><span className="font-mono">{brightness}%</span></div>
-        <LampSlider aria-label="All lamps brightness" tone="brightness" min={1} max={100} value={[brightness]} disabled={disabled} onValueChange={([value]) => setBrightnessDraft(value)}
-          onValueCommit={([value]) => action.mutate({ name: 'set_lamp_brightness', args: { brightness: value } })} />
-      </div>
-      <div>
-        <div className="mb-1 flex items-center justify-between text-sm"><span>Color temperature</span><span className="font-mono">{temperature} K</span></div>
-        <LampSlider aria-label="All lamps color temperature" tone="temperature" min={1700} max={6500} step={100} value={[temperature]} disabled={disabled} onValueChange={([value]) => setTemperatureDraft(value)}
-          onValueCommit={([value]) => action.mutate({ name: 'set_lamp_temperature', args: { temperature: value } })} />
-      </div>
-    </div>
-  </section></Card>
+  const unavailable = lamps.length - available.length
+  const status = `${lamps.length} ${lamps.length === 1 ? 'lamp' : 'lamps'} · ${onCount} on${unavailable ? ` · ${unavailable} unavailable` : ''}`
+
+  return <LampControlsCard title="All lights" status={status} group showColor
+    power={allOn} powerDisabled={disabled} disabled={disabled} saving={action.isPending}
+    brightness={brightness} temperature={temperature} rgb={rgb} light={light}
+    onBrightnessChange={setBrightnessDraft} onTemperatureChange={setTemperatureDraft}
+    onCommand={action.mutate} />
 }

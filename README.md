@@ -104,7 +104,7 @@ The CI workflow in [`.github/workflows/desktop.yml`](.github/workflows/desktop.y
 
 ## App updates and releases
 
-Open **Settings → App updates** to check manually or turn automatic checks on or off. Frog checks on startup and periodically while open when automatic checks are enabled. **Download update** selects the installer for the current platform from [GitHub Releases](https://github.com/Wgmlgz/frog/releases). Android opens the system installer for confirmation. On desktop, open the installer in **Downloads / Frog Updates**. On Linux, replace your existing AppImage with the downloaded one.
+Open **Settings → App updates** to check manually or turn automatic checks on or off. Frog caches the latest release manifest for six hours per installation, including across restarts. Manual checks can refresh it once per minute, or after GitHub's cooldown if a request was rate limited. **Download update** selects the installer for the current platform from [GitHub Releases](https://github.com/Wgmlgz/frog/releases) and verifies its size and SHA-256 against the manifest. Android opens the system installer for confirmation. On desktop, open the installer in **Downloads / Frog Updates**. On Linux, replace your existing AppImage with the downloaded one.
 
 [Publish Frog release](.github/workflows/release.yml) builds and publishes the Android ARM64 APK, Windows x64 installer, Linux x64 AppImage, and Apple Silicon macOS disk image on pushes to `main`. Each release increments the previous tag's minor version, so `v0.2.0` is followed by `v0.3.0`. To start a new major, set `version` in [`src-tauri/tauri.conf.json`](src-tauri/tauri.conf.json) to the new major, for example `1.0.0`, and merge it into `main`. The builds and release tag share the generated version.
 

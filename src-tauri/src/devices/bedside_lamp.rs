@@ -75,8 +75,9 @@ pub(crate) struct LampConfigInput {
 pub(crate) struct LampState {
     pub(crate) power: bool,
     brightness: u8,
-    temperature: u16,
+    temperature: Option<u16>,
     rgb: Option<u32>,
+    color_mode: Option<u16>,
 }
 
 impl LampConfig {
@@ -263,9 +264,13 @@ fn property_u16(value: &Value, name: &str) -> Result<u16, String> {
 }
 
 pub(crate) fn read_state(config: &LampConfig) -> Result<LampState, String> {
-    let result = send(config, "get_prop", json!(["power", "bright", "ct", "rgb"]))?;
+    let result = send(
+        config,
+        "get_prop",
+        json!(["power", "bright", "ct", "rgb", "color_mode"]),
+    )?;
     let values = result.as_array().ok_or("Invalid lamp status")?;
-    if values.len() != 4 {
+    if values.len() < 4 {
         return Err("Incomplete lamp status".into());
     }
     let power = match values[0].as_str() {
@@ -278,11 +283,14 @@ pub(crate) fn read_state(config: &LampConfig) -> Result<LampState, String> {
         brightness: property_u16(&values[1], "brightness")?
             .try_into()
             .map_err(|_| "Invalid lamp brightness")?,
-        temperature: property_u16(&values[2], "color temperature")?,
+        temperature: property_u16(&values[2], "color temperature").ok(),
         rgb: values[3]
             .as_str()
             .and_then(|text| text.parse().ok())
             .or_else(|| values[3].as_u64().and_then(|number| number.try_into().ok())),
+        color_mode: values
+            .get(4)
+            .and_then(|value| property_u16(value, "color mode").ok()),
     })
 }
 

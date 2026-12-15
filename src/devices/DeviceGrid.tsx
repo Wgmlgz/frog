@@ -67,7 +67,7 @@ export default function DeviceGrid({ devices, onOpen, onAdd, onReorder, sorting 
         {devices.map(device => <DeviceCard key={device.id} device={device} showHandle={devices.length > 1} sorting={sorting}
           onOpen={() => onOpen(device.id)} />)}
       </SortableContext>
-      <Button variant="outline" className="h-16 rounded-xl border-dashed bg-card px-2"
+      <Button variant="outline" className="h-16 rounded-xl bg-card px-2"
         onClick={onAdd}><Plus /> Add device</Button>
     </div>
     {createPortal(<DragOverlay className="pointer-events-none">

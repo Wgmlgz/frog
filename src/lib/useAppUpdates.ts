@@ -14,14 +14,19 @@ export function useAppUpdates() {
   const native = isTauri()
   const [automatic, setAutomatic] = useState(() => localStorage.getItem(preferenceKey) !== 'false')
   const notifiedVersion = useRef<string | null>(null)
+  const manualCheck = useRef(false)
   const installed = useQuery({ queryKey: ['frog-version'], queryFn: getVersion, enabled: native, staleTime: Infinity })
   const check = useQuery({
     queryKey: ['frog-update'],
-    queryFn: () => invoke<UpdateCheck>('check_app_update'),
+    queryFn: () => {
+      const force = manualCheck.current
+      manualCheck.current = false
+      return invoke<UpdateCheck>('check_app_update', { force })
+    },
     enabled: native && automatic,
     staleTime: checkInterval,
     refetchInterval: checkInterval,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: false,
   })
   const available = check.data?.status === 'available' ? check.data.version : null
   useEffect(() => {
@@ -39,6 +44,10 @@ export function useAppUpdates() {
   })
   return {
     native, automatic, installed, check, available, download,
+    checkNow: () => {
+      manualCheck.current = true
+      return check.refetch({ cancelRefetch: false })
+    },
     changeAutomatic: (enabled: boolean) => {
       localStorage.setItem(preferenceKey, String(enabled))
       setAutomatic(enabled)

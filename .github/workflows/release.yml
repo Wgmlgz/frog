@@ -106,6 +106,12 @@ jobs:
           for asset in "${assets[@]}"; do test -s "$asset"; done
 
           tag="v$RELEASE_VERSION"
+          manifest=release-assets/frog-update.json
+          for asset in "${assets[@]}"; do
+            digest="$(sha256sum "$asset")"
+            jq -n --arg name "${asset##*/}" --argjson size "$(stat -c %s "$asset")" \
+              --arg digest "sha256:${digest%% *}" '{name: $name, size: $size, digest: $digest}'
+          done | jq -s --arg tag_name "$tag" '{tag_name: $tag_name, assets: .}' > "$manifest"
           if git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then
             test "$(git rev-parse "$tag^{commit}")" = "$GITHUB_SHA"
           fi
@@ -140,6 +146,6 @@ jobs:
               -f "tag_name=$tag" -f "target_commitish=$GITHUB_SHA" --jq .body > "$notes_file"
             notes=(--notes-file "$notes_file")
           fi
-          gh release upload "$tag" "${assets[@]}" --clobber
+          gh release upload "$tag" "${assets[@]}" "$manifest" --clobber
           check_main
           gh release edit "$tag" --target "$GITHUB_SHA" --draft=false --latest "${notes[@]}"

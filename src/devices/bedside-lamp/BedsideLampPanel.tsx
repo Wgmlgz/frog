@@ -1,23 +1,18 @@
 import ConfirmAction from '@/components/ConfirmAction'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import LampSlider from './LampSlider'
+import LampControlsCard from './LampControlsCard'
+import { activeLampRgb, confirmedLampState, type LampCommand, type LampState } from './lampState'
 import { Card } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { invoke } from '@tauri-apps/api/core'
-import { Power, RefreshCw, Trash2 } from 'lucide-react'
+import { RefreshCw, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
 type LampConfig = { name: string; ip: string; device_id: number; has_token: boolean; is_color: boolean }
-type LampState = { power: boolean; brightness: number; temperature: number; rgb: number | null }
-type LampCommand =
-  | { name: 'set_lamp_power'; args: { on: boolean } }
-  | { name: 'set_lamp_brightness'; args: { brightness: number } }
-  | { name: 'set_lamp_temperature'; args: { temperature: number } }
-  | { name: 'set_lamp_rgb'; args: { rgb: number } }
 
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
 
@@ -80,24 +75,31 @@ export default function BedsideLampPanel({ deviceId, onUpdated, onRemove, isRemo
   const [tab, setTab] = useState<'controls' | 'settings'>('controls')
   const [brightnessDraft, setBrightnessDraft] = useState<number | null>(null)
   const [temperatureDraft, setTemperatureDraft] = useState<number | null>(null)
+  const stateKey = ['lamp-state', deviceId]
   const config = useQuery({ queryKey: ['lamp-config', deviceId], queryFn: () => invoke<LampConfig>('get_lamp_config', { deviceId }) })
   const state = useQuery({
-    queryKey: ['lamp-state', deviceId], queryFn: () => invoke<LampState>('get_lamp_state', { deviceId }),
+    queryKey: stateKey, queryFn: () => invoke<LampState>('get_lamp_state', { deviceId }),
     enabled: config.data?.has_token === true, refetchInterval: 10000,
   })
   const action = useMutation({
     mutationFn: (command: LampCommand) => invoke<LampState>(command.name, { deviceId, ...command.args }),
-    onSuccess: data => {
-      queryClient.setQueryData(['lamp-state', deviceId], data)
+    onSuccess: async (data, command) => {
+      await queryClient.cancelQueries({ queryKey: stateKey })
+      queryClient.setQueryData(stateKey, confirmedLampState(data, command))
+    },
+    onError: error => toast.error(message(error)),
+    onSettled: () => {
       setBrightnessDraft(null)
       setTemperatureDraft(null)
     },
-    onError: error => toast.error(message(error)),
   })
-  const run = (command: LampCommand) => action.mutate(command)
   const brightness = brightnessDraft ?? state.data?.brightness ?? 100
   const temperature = temperatureDraft ?? state.data?.temperature ?? 1700
-  const color = `#${(state.data?.rgb ?? 0xffffff).toString(16).padStart(6, '0')}`
+  const power = state.data?.power ?? false
+  const light = power
+    ? { brightness, temperature, rgb: temperatureDraft === null ? activeLampRgb(state.data) : null }
+    : null
+  const status = state.data ? power ? 'On' : 'Off' : 'Unavailable'
 
   return <Tabs value={tab} onValueChange={value => setTab(value as typeof tab)} className="gap-3">
     <TabsList aria-label="Lamp sections" className="grid h-11 w-full grid-cols-2">
@@ -105,43 +107,18 @@ export default function BedsideLampPanel({ deviceId, onUpdated, onRemove, isRemo
       <TabsTrigger value="settings">Settings</TabsTrigger>
     </TabsList>
     <TabsContent value="controls">
-      <Card className="gap-0 p-4">
-        {!config.data?.has_token && !config.isLoading && <p className="mb-4 text-sm text-muted-foreground">
+      <LampControlsCard title="Lamp controls" status={status} power={power}
+        powerDisabled={!state.data} disabled={!power} saving={action.isPending}
+        brightness={brightness} temperature={temperature} rgb={state.data?.rgb ?? null} light={light}
+        showColor={config.data?.is_color === true}
+        onBrightnessChange={setBrightnessDraft} onTemperatureChange={setTemperatureDraft}
+        onCommand={action.mutate}>
+        {!config.data?.has_token && !config.isLoading && <p className="text-sm text-muted-foreground">
           Add the lamp’s local device token in Settings to connect.
         </p>}
-        {config.error && <p className="mb-4 text-sm text-destructive">{message(config.error)}</p>}
-        {state.error && <p className="mb-4 text-sm text-destructive">{message(state.error)}</p>}
-
-        <div className="mb-4 flex items-center justify-between rounded-lg bg-muted px-3 py-2">
-          <div>
-            <p className="text-sm font-medium">Power</p>
-            <p className="text-xs text-muted-foreground">{state.data ? state.data.power ? 'On' : 'Off' : 'Unavailable'}</p>
-          </div>
-          <Button variant={state.data?.power ? 'default' : 'outline'} size="icon-lg" aria-pressed={state.data?.power} aria-label={state.data?.power ? 'Turn lamp off' : 'Turn lamp on'}
-            disabled={!state.data || action.isPending}
-            onClick={() => run({ name: 'set_lamp_power', args: { on: !state.data!.power } })}><Power size={19} /></Button>
-        </div>
-
-        <div className="grid gap-3 @min-[38rem]:grid-cols-2 @min-[38rem]:gap-x-6 @min-[38rem]:gap-y-4">
-          <div>
-            <div className="mb-1 flex items-center justify-between text-sm"><span>Brightness</span><span className="font-mono">{brightness}%</span></div>
-            <LampSlider aria-label="Lamp brightness" tone="brightness" min={1} max={100} value={[brightness]} disabled={!state.data?.power || action.isPending}
-              onValueChange={([value]) => setBrightnessDraft(value)}
-            onValueCommit={([value]) => run({ name: 'set_lamp_brightness', args: { brightness: value } })} />
-          </div>
-          <div>
-            <div className="mb-1 flex items-center justify-between text-sm"><span>Color temperature</span><span className="font-mono">{temperature} K</span></div>
-            <LampSlider aria-label="Lamp color temperature" tone="temperature" min={1700} max={6500} step={100} value={[temperature]} disabled={!state.data?.power || action.isPending}
-              onValueChange={([value]) => setTemperatureDraft(value)}
-            onValueCommit={([value]) => run({ name: 'set_lamp_temperature', args: { temperature: value } })} />
-          </div>
-          {config.data?.is_color && <div className="col-span-full flex items-center justify-between gap-4">
-            <span className="text-sm">Color</span>
-            <Input className="w-12 cursor-pointer p-1" aria-label="Lamp color" type="color" value={color} disabled={!state.data?.power || action.isPending}
-              onChange={event => run({ name: 'set_lamp_rgb', args: { rgb: Number.parseInt(event.target.value.slice(1), 16) } })} />
-          </div>}
-        </div>
-      </Card>
+        {config.error && <p className="text-sm text-destructive">{message(config.error)}</p>}
+        {state.error && <p className="text-sm text-destructive">{message(state.error)}</p>}
+      </LampControlsCard>
     </TabsContent>
     <TabsContent value="settings">
       {config.data && <>

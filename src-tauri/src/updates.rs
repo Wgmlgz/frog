@@ -7,7 +7,8 @@ use std::{
     fs,
     io::{Read, Write},
     path::{Path, PathBuf},
-    time::Duration,
+    sync::Mutex,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tauri::{AppHandle, Manager};
 #[cfg(not(target_os = "android"))]
@@ -16,6 +17,10 @@ use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_tv_python::TvPythonExt;
 
 const REPOSITORY: &str = "Wgmlgz/frog";
+const MANIFEST_NAME: &str = "frog-update.json";
+const CHECK_INTERVAL: u64 = 6 * 60 * 60;
+const MIN_CHECK_INTERVAL: u64 = 60;
+static RELEASE_CACHE_LOCK: Mutex<()> = Mutex::new(());
 
 fn installer_name() -> Option<&'static str> {
     match (std::env::consts::OS, std::env::consts::ARCH) {
@@ -27,17 +32,25 @@ fn installer_name() -> Option<&'static str> {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 struct Release {
     tag_name: String,
     assets: Vec<Asset>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 struct Asset {
     name: String,
     size: u64,
     digest: Option<String>,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+struct ReleaseCache {
+    release: Option<Release>,
+    checked_at: u64,
+    retry_at: u64,
+    error: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -56,24 +69,104 @@ fn client() -> Result<Client> {
         .build()?)
 }
 
-fn latest(client: &Client, current: &Version) -> Result<Option<(Version, Asset)>> {
+fn fetch_release(client: &Client, retry_at: &mut u64, now: u64) -> Result<Release> {
     let response = client
         .get(format!(
-            "https://api.github.com/repos/{REPOSITORY}/releases/latest"
+            "https://github.com/{REPOSITORY}/releases/latest/download/{MANIFEST_NAME}"
         ))
-        .header("Accept", "application/vnd.github+json")
         .timeout(Duration::from_secs(15))
         .send()
         .context("Could not check GitHub for updates")?;
-    if response.status() == StatusCode::NOT_FOUND {
-        return Ok(None);
+    let status = response.status();
+    if matches!(
+        status,
+        StatusCode::FORBIDDEN | StatusCode::TOO_MANY_REQUESTS
+    ) {
+        let retry_after = response
+            .headers()
+            .get("retry-after")
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse::<u64>().ok())
+            .unwrap_or(3600);
+        *retry_at = now.saturating_add(retry_after.max(MIN_CHECK_INTERVAL));
+        return Err(anyhow!(
+            "GitHub is temporarily limiting update checks. Try again later."
+        ));
     }
-    let release: Release = serde_json::from_reader(response.error_for_status()?)?;
+    ensure!(
+        status != StatusCode::NOT_FOUND,
+        "The latest Frog release has no update manifest yet."
+    );
+    let release: Release = serde_json::from_reader(response.error_for_status()?.take(64 * 1024))
+        .context("Could not read the Frog update manifest")?;
+    release_version(&release)?;
+    Ok(release)
+}
+
+fn cached_release(app: &AppHandle, client: &Client, force: bool) -> Result<Release> {
+    let _guard = RELEASE_CACHE_LOCK
+        .lock()
+        .map_err(|_| anyhow!("Could not lock the update cache"))?;
+    let directory = app.path().app_cache_dir()?;
+    let path = directory.join(MANIFEST_NAME);
+    let mut cache: ReleaseCache = fs::File::open(&path)
+        .ok()
+        .and_then(|file| serde_json::from_reader(file).ok())
+        .unwrap_or_default();
+    let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
+    let fresh = now
+        .checked_sub(cache.checked_at)
+        .is_some_and(|age| age < CHECK_INTERVAL);
+    if !force && fresh {
+        if let Some(release) = cache.release {
+            return Ok(release);
+        }
+    }
+    if now < cache.retry_at {
+        if let Some(error) = cache.error {
+            return Err(anyhow!(error));
+        }
+        if let Some(release) = cache.release {
+            return Ok(release);
+        }
+    }
+
+    cache.retry_at = now.saturating_add(MIN_CHECK_INTERVAL);
+    match fetch_release(client, &mut cache.retry_at, now) {
+        Ok(release) => {
+            cache.release = Some(release);
+            cache.checked_at = now;
+            cache.error = None;
+        }
+        Err(error) => cache.error = Some(format!("{error:#}")),
+    }
+    // Cache failures as well so restarts and repeated clicks honor the cooldown.
+    let _ = write_release_cache(&directory, &path, &cache);
+    if let Some(error) = cache.error {
+        return Err(anyhow!(error));
+    }
+    cache.release.context("The update manifest is unavailable")
+}
+
+fn write_release_cache(directory: &Path, path: &Path, cache: &ReleaseCache) -> Result<()> {
+    fs::create_dir_all(directory)?;
+    let mut temporary = tempfile::NamedTempFile::new_in(directory)?;
+    serde_json::to_writer(&mut temporary, cache)?;
+    temporary.flush()?;
+    temporary.persist(path)?;
+    Ok(())
+}
+
+fn release_version(release: &Release) -> Result<Version> {
     let tag = release
         .tag_name
         .strip_prefix('v')
-        .context("GitHub release has an invalid tag")?;
-    let version = Version::parse(tag).context("GitHub release has an invalid version")?;
+        .context("The update manifest has an invalid tag")?;
+    Version::parse(tag).context("The update manifest has an invalid version")
+}
+
+fn latest(release: Release, current: &Version) -> Result<Option<(Version, Asset)>> {
+    let version = release_version(&release)?;
     if !version.pre.is_empty() || version.cmp_precedence(current).is_le() {
         return Ok(None);
     }
@@ -97,13 +190,17 @@ fn asset_hash(asset: &Asset) -> Result<&str> {
 }
 
 #[tauri::command]
-pub(crate) async fn check_app_update(app: AppHandle) -> Result<UpdateCheck, String> {
+pub(crate) async fn check_app_update(
+    app: AppHandle,
+    force: Option<bool>,
+) -> Result<UpdateCheck, String> {
     if installer_name().is_none() {
         return Ok(UpdateCheck::Unsupported);
     }
     let current = app.package_info().version.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        Ok(match latest(&client()?, &current)? {
+        let release = cached_release(&app, &client()?, force.unwrap_or(false))?;
+        Ok(match latest(release, &current)? {
             Some((version, _)) => UpdateCheck::Available {
                 version: version.to_string(),
             },
@@ -117,7 +214,8 @@ pub(crate) async fn check_app_update(app: AppHandle) -> Result<UpdateCheck, Stri
 
 fn download(app: &AppHandle, requested_version: &str) -> Result<PathBuf> {
     let client = client()?;
-    let (version, asset) = latest(&client, &app.package_info().version)?
+    let release = cached_release(app, &client, false)?;
+    let (version, asset) = latest(release, &app.package_info().version)?
         .ok_or_else(|| anyhow!("No update is available. Check for updates again."))?;
     ensure!(
         version.to_string() == requested_version,
@@ -221,4 +319,50 @@ pub(crate) async fn download_app_update(
     .await
     .map_err(|error| error.to_string())?
     .map_err(|error: anyhow::Error| format!("{error:#}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cached_manifest_keeps_verified_installer_metadata() -> Result<()> {
+        let Some(name) = installer_name() else {
+            return Ok(());
+        };
+        let installer = b"installer";
+        let hash = hex::encode(Sha256::digest(installer));
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join(MANIFEST_NAME);
+        let cache = ReleaseCache {
+            release: Some(serde_json::from_value(serde_json::json!({
+                "tag_name": "v2.1.0",
+                "assets": [{ "name": name, "size": installer.len(), "digest": format!("sha256:{hash}") }]
+            }))?),
+            checked_at: 100,
+            retry_at: 160,
+            error: None,
+        };
+        write_release_cache(directory.path(), &path, &cache)?;
+        let round_trip: ReleaseCache = serde_json::from_reader(fs::File::open(path)?)?;
+        assert_eq!(round_trip.checked_at, 100);
+        assert_eq!(round_trip.retry_at, 160);
+        let (version, asset) =
+            latest(round_trip.release.unwrap(), &Version::new(2, 0, 0))?.unwrap();
+        assert_eq!(version, Version::new(2, 1, 0));
+        let installer_path = directory.path().join(name);
+        fs::write(&installer_path, installer)?;
+        assert!(verified_file(
+            &installer_path,
+            asset.size,
+            asset_hash(&asset)?
+        ));
+        fs::write(&installer_path, b"corrupted")?;
+        assert!(!verified_file(
+            &installer_path,
+            asset.size,
+            asset_hash(&asset)?
+        ));
+        Ok(())
+    }
 }

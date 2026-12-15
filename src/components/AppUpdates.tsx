@@ -5,7 +5,7 @@ import type { useAppUpdates } from '@/lib/useAppUpdates'
 const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error)
 
 export function AppUpdates({ updates }: { updates: ReturnType<typeof useAppUpdates> }) {
-  const { native, automatic, changeAutomatic, installed, check, available, download } = updates
+  const { native, automatic, changeAutomatic, installed, check, checkNow, available, download } = updates
   if (!native) return null
 
   const checked = check.data?.status
@@ -32,7 +32,7 @@ export function AppUpdates({ updates }: { updates: ReturnType<typeof useAppUpdat
     </label>
     <div className="flex flex-wrap gap-2">
       <Button variant="outline" disabled={check.isFetching || download.isPending}
-        onClick={() => { download.reset(); void check.refetch({ cancelRefetch: false }) }}>Check for updates</Button>
+        onClick={() => { download.reset(); void checkNow() }}>Check for updates</Button>
       {available && <Button disabled={check.isFetching || check.isError || download.isPending}
         onClick={() => download.mutate(available)}>
         {downloadForVersion && download.data === 'permission_required' ? 'Continue installation' : 'Download update'}

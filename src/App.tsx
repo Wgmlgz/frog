@@ -52,7 +52,7 @@ function PageNavigation({ page, inDetail, onNavigate }: {
     <div className="grid min-h-11 grid-cols-3 gap-0.5 rounded-lg bg-muted p-[3px] desktop:grid-cols-1 desktop:gap-1 desktop:bg-transparent desktop:p-0">
       {pages.map(({ id, label, icon: Icon }) => <button key={id} type="button" data-active={page === id}
         aria-current={page === id ? inDetail ? 'true' : 'page' : undefined} onClick={() => onNavigate(id)}
-        className="flex items-center justify-center gap-2.5 rounded-md border border-transparent text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring data-[active=true]:border-border data-[active=true]:bg-background data-[active=true]:text-foreground data-[active=true]:shadow-xs desktop:min-h-10.5 desktop:justify-start desktop:px-2.5 desktop:hover:bg-accent desktop:data-[active=true]:bg-accent desktop:data-[active=true]:font-semibold desktop:data-[active=true]:shadow-none">
+        className="flex items-center justify-center gap-2.5 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring data-[active=true]:bg-background data-[active=true]:text-foreground data-[active=true]:shadow-xs desktop:min-h-10.5 desktop:justify-start desktop:px-2.5 desktop:hover:bg-accent desktop:data-[active=true]:bg-accent desktop:data-[active=true]:font-semibold desktop:data-[active=true]:shadow-none">
         <Icon className="hidden shrink-0 desktop:block" size={18} aria-hidden="true" />
         {label}
       </button>)}
@@ -188,7 +188,7 @@ export default function App() {
       <PageNavigation page={page} inDetail={!!detail} onNavigate={navigate} />
       <header className={`mb-3 flex min-h-17 min-w-0 items-center gap-3 desktop:col-start-2 desktop:row-start-1 desktop:mt-6 desktop:mb-4 ${workspaceWidth}`}>
         {(selected || adding || accountPage) && <Button variant="outline" size="icon-lg" aria-label="Go back" onClick={back}><ArrowLeft /></Button>}
-        {(selected || accountPage || addingGate) && <div className="flex size-11 shrink-0 items-center justify-center rounded-lg border bg-secondary">
+        {(selected || accountPage || addingGate) && <div className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-secondary">
           {selected?.type === 'gate' || accountPage === 'intelpark' || addingGate ? <GateIcon size={22} /> : accountPage === 'xiaomi' ? <UserRound size={22} /> : selected?.type === 'tv' ? <Tv2 size={22} /> : selected?.type === 'computer' ? <Monitor size={22} /> : selected?.type === 'polaris_kettle' ? <Coffee size={22} /> : <Lightbulb size={22} />}
         </div>}
         <div className="min-w-0 flex-1">
