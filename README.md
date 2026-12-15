@@ -16,6 +16,57 @@ The app uses Tauri 2, React 19, TypeScript, Vite, Tailwind CSS 4, and TanStack Q
 
 The TV has already been rooted and paired in this workspace. A new TV is added after the pairing prompt is accepted on the TV. An OpenSSH private key can be pasted during setup or later in Settings; remote buttons work without it, while audio and Bluetooth controls require root SSH. Lamp setup supports `yeelink.light.bslamp1` and `yeelink.light.color4`. Routine lamp control remains local after the token has been retrieved.
 
+## Computer power controls
+
+Choose **Devices → Add device → Computer** to add a Windows, Linux (systemd), or macOS target. Frog sends Wake-on-LAN as a UDP broadcast, even when the target is off. Sleep, Shut down, and Restart use either SSH or the target’s Frog LAN API. Desktop and Android controllers support both connection methods.
+
+### Frog LAN API
+
+On the target computer, open **Settings → LAN power API**, select **Enable API**, and copy its token. On the controller, choose **Frog LAN API** as the connection method and enter the target’s host, port, and token. The receiver runs when desktop Frog is open. Use **Settings → Startup → Open Frog at sign-in** to launch the app automatically. On Windows, **Start the LAN power API before sign-in** creates a startup task under your user account so the receiver also runs at the sign-in screen. Run Frog as administrator if Windows denies changing the boot setting. Both startup options are off by default. Power commands run with the account permissions described below. If the system firewall prompts, allow the receiver on the local network.
+
+On Windows, running `frog.exe --enable-startup` from an elevated terminal enables both startup options without opening Frog’s window. Enable the LAN power API separately to give the receiver a token.
+
+The same HTTP endpoints work from other programs. The receiver listens on TCP port `47921` and accepts connections from the directly connected IPv4 subnet. Bearer tokens and requests travel unencrypted, so enable the feature only on a trusted LAN. Disabling the API revokes the token.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/v1/status` | Read the receiver’s OS and check authentication |
+| POST | `/v1/power/sleep` | Suspend the target |
+| POST | `/v1/power/shutdown` | Shut down the target |
+| POST | `/v1/power/restart` | Reboot the target |
+
+```sh
+export FROG_URL=http://192.168.1.50:47921
+# Set FROG_TOKEN to the token copied from the target.
+curl --fail-with-body -H "Authorization: Bearer $FROG_TOKEN" "$FROG_URL/v1/status"
+curl --fail-with-body -X POST -H "Authorization: Bearer $FROG_TOKEN" "$FROG_URL/v1/power/sleep"
+```
+
+Responses are JSON. Power requests return `accepted` when the OS command succeeds or `unconfirmed` when it does not report a result. The link can also drop before a reply during a transition. A bad token returns HTTP 401 and an in-progress power command returns HTTP 409.
+
+### SSH setup
+
+1. Enable the target’s SSH server. On macOS, turn on **System Settings → General → Sharing → Remote Login**.
+2. Create a dedicated Ed25519 key with `ssh-keygen -t ed25519 -f frog-computer` and leave the passphrase blank. Authorize the contents of `frog-computer.pub` for the target SSH user. This typically goes in `~/.ssh/authorized_keys`. Windows OpenSSH uses `%ProgramData%\ssh\administrators_authorized_keys` for administrator accounts with the default server configuration. Paste the dedicated private key into Frog.
+3. On the target, run `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on Linux or macOS, or `ssh-keygen -lf "$env:ProgramData\ssh\ssh_host_ed25519_key.pub"` in Windows PowerShell. Paste the `SHA256:…` fingerprint into Frog. Save the device and use **Check SSH connection** to verify authentication and the selected operating system.
+4. For Wake, enter the wired network adapter’s MAC and an IPv4 broadcast address for the target’s LAN. If the computer supports Wake-on-LAN, enable it in the firmware and OS. On macOS, enable **Wake for network access** and test from sleep. Wake from full shutdown depends on the hardware and firmware. On Windows, use a full shutdown to test and check Fast Startup if waking from the Start menu’s Shut down fails.
+
+The account running the desktop receiver or accepting the SSH connection needs permission to run the power commands. On Windows, use an account with the **Shut down the system** user right. On Linux and macOS, a local administrator can use `visudo` to grant passwordless sudo for the exact commands below. Replace `froguser` with the SSH username and use only entries for the target operating system.
+
+Linux (systemd, with `systemctl` at `/usr/bin/systemctl`):
+
+```sudoers
+froguser ALL=(root) NOPASSWD: /usr/bin/systemctl --no-ask-password suspend, /usr/bin/systemctl --no-ask-password poweroff, /usr/bin/systemctl --no-ask-password reboot
+```
+
+macOS:
+
+```sudoers
+froguser ALL=(root) NOPASSWD: /usr/bin/pmset sleepnow, /sbin/shutdown -h now, /sbin/shutdown -r now
+```
+
+Frog stores the dedicated SSH key or the target API token in the controller config. Transferring the config to another Frog instance also transfers those controller credentials. The receiving instance’s own token is managed separately.
+
 ## Development
 
 Clone with submodules:

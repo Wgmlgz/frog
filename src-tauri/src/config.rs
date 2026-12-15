@@ -2,6 +2,7 @@ use crate::{
     cloud::{SavedXiaomiAccount, XiaomiAccountView},
     devices::{
         bedside_lamp::LampConfig,
+        computer::ComputerConfig,
         gate::{GateSettings, IntelparkAccount},
         polaris_kettle::KettleConfig,
         tv::TvConfig,
@@ -51,6 +52,7 @@ pub(crate) struct DeviceEntry {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub(crate) enum DeviceSettings {
     Tv(TvConfig),
+    Computer(ComputerConfig),
     BedsideLamp(LampConfig),
     ColorBulb(LampConfig),
     PolarisKettle(KettleConfig),
@@ -72,6 +74,7 @@ impl From<&DeviceEntry> for DeviceSummary {
     fn from(device: &DeviceEntry) -> Self {
         let (device_type, address) = match &device.settings {
             DeviceSettings::Tv(settings) => ("tv", settings.tv_ip.clone()),
+            DeviceSettings::Computer(settings) => ("computer", settings.options.host.clone()),
             DeviceSettings::BedsideLamp(settings) => ("bedside_lamp", settings.ip.clone()),
             DeviceSettings::ColorBulb(settings) => ("color_bulb", settings.ip.clone()),
             DeviceSettings::PolarisKettle(settings) => ("polaris_kettle", settings.ip.to_string()),
@@ -171,6 +174,7 @@ fn validate(config: &AppConfig) -> Result<(), String> {
         }
         match &device.settings {
             DeviceSettings::Tv(settings) => settings.validate()?,
+            DeviceSettings::Computer(settings) => settings.validate()?,
             DeviceSettings::BedsideLamp(settings) => settings.validate()?,
             DeviceSettings::ColorBulb(settings) => settings.validate()?,
             DeviceSettings::PolarisKettle(settings) => {

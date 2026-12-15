@@ -1,3 +1,4 @@
+mod autostart;
 mod cloud;
 mod config;
 mod devices;
@@ -8,7 +9,16 @@ mod updates;
 mod widget;
 
 use devices::bedside_lamp;
-use devices::{gate, gate_media, polaris_kettle, tv};
+use devices::{computer, computer_peer, gate, gate_media, polaris_kettle, tv};
+
+fn app_context() -> tauri::Context<tauri::Wry> {
+    tauri::generate_context!()
+}
+
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn autostart_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None)
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -16,6 +26,11 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
         .manage(gate_media::Media::default())
+        .manage(computer_peer::Receiver::default())
+        .setup(|app| {
+            tauri::async_runtime::spawn(computer_peer::start_saved(app.handle().clone()));
+            Ok(())
+        })
         .manage(polaris_kettle::Sessions::default())
         .register_asynchronous_uri_scheme_protocol("gate-media", |context, request, responder| {
             let app = context.app_handle().clone();
@@ -29,11 +44,23 @@ pub fn run() {
         .manage(tv::AppState::default());
     #[cfg(target_os = "android")]
     let builder = builder.plugin(tauri_plugin_tv_python::init()).manage(tv::AppState::default());
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    let builder = builder.plugin(autostart_plugin());
     let builder = builder.manage(setup::SetupState::default());
     let builder = builder.invoke_handler(tauri::generate_handler![
         updates::check_app_update,
+        autostart::startup_settings,
+        autostart::set_open_at_login,
+        autostart::set_receiver_at_boot,
         updates::download_app_update,
         config::list_devices,
+        computer::get_computer,
+        computer::save_computer,
+        computer::check_computer,
+        computer::computer_power,
+        computer_peer::computer_api_status,
+        computer_peer::set_computer_api,
+        computer_peer::copy_computer_api_token,
         config::reorder_device,
         gate::intelpark,
         config::list_xiaomi_accounts,
@@ -74,6 +101,34 @@ pub fn run() {
         bedside_lamp::set_lamp_rgb,
     ]);
     builder
-        .run(tauri::generate_context!())
+        .run(app_context())
         .expect("error while running Frog");
+}
+
+
+#[cfg(target_os = "windows")]
+pub fn run_lan_receiver(path: std::path::PathBuf) {
+    tauri::async_runtime::block_on(computer_peer::run_background(path));
+}
+
+
+#[cfg(target_os = "windows")]
+pub fn enable_windows_startup() -> Result<(), String> {
+    let mut context = app_context();
+    context.config_mut().app.windows.clear();
+    let app = tauri::Builder::default()
+        .build(context)
+        .map_err(|error| error.to_string())?;
+    let handle = app.handle().clone();
+    tauri::async_runtime::block_on(async {
+        let open_at_login = autostart::open_at_login(&handle)?;
+        autostart::set_open_at_login(handle.clone(), true).await?;
+        if let Err(error) = autostart::set_receiver_at_boot(handle.clone(), true).await {
+            if !open_at_login {
+                let _ = autostart::set_open_at_login(handle, false).await;
+            }
+            return Err(error);
+        }
+        Ok(())
+    })
 }
