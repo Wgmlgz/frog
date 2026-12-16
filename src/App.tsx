@@ -8,15 +8,16 @@ import { arrayMove } from '@dnd-kit/sortable'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { exit, onBackButtonPress, type OnBackButtonPressPayload } from '@tauri-apps/api/app'
 import { invoke, isTauri } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
 import { ArrowLeft, ChevronRight, ClipboardCopy, ClipboardPaste, Coffee, House, LayoutGrid, Lightbulb, Monitor, Settings, Tv2, UserRound, Smartphone } from 'lucide-react'
 import GateIcon from './devices/gate/GateIcon'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import BedsideLampPanel from './devices/bedside-lamp/BedsideLampPanel'
 import TvPanel from './devices/tv/TvPanel'
-import ComputerPanel from './devices/computer/ComputerPanel'
+import FrogPanel from './devices/frog/FrogPanel'
 import PixelPanel from './devices/pixel/PixelPanel'
-import ComputerApiSettings from './devices/computer/ComputerApiSettings'
+import FrogApiSettings from '@/components/FrogApiSettings'
 import PolarisKettlePanel from './devices/polaris-kettle/PolarisKettlePanel'
 import PolarisKettleMonitor from './devices/polaris-kettle/PolarisKettleMonitor'
 import GlobalLightControls from './devices/bedside-lamp/GlobalLightControls'
@@ -115,6 +116,11 @@ export default function App() {
     },
     onError: error => toast.error(message(error)),
   })
+  useEffect(() => {
+    if (!isTauri()) return
+    const listener = listen('frog-config-replaced', () => void queryClient.invalidateQueries()).catch(() => undefined)
+    return () => { void listener.then(unlisten => unlisten?.()) }
+  }, [queryClient])
   const selected = devices.data?.find(device => device.id === selectedId)
   const detail = accountPage ?? (addingGate ? 'add-gates' : adding ? 'add-device' : selected?.id)
   const route = detail ?? page
@@ -194,7 +200,7 @@ export default function App() {
       <header className={`mb-3 flex min-h-17 min-w-0 items-center gap-3 desktop:col-start-2 desktop:row-start-1 desktop:mt-6 desktop:mb-4 ${workspaceWidth}`}>
         {(selected || adding || accountPage) && <Button variant="outline" size="icon-lg" aria-label="Go back" onClick={back}><ArrowLeft /></Button>}
         {(selected || accountPage || addingGate) && <div className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-secondary">
-          {selected?.type === 'gate' || accountPage === 'intelpark' || addingGate ? <GateIcon size={22} /> : accountPage === 'xiaomi' ? <UserRound size={22} /> : selected?.type === 'tv' ? <Tv2 size={22} /> : selected?.type === 'computer' ? <Monitor size={22} /> : selected?.type === 'pixel' ? <Smartphone size={22} /> : selected?.type === 'polaris_kettle' ? <Coffee size={22} /> : <Lightbulb size={22} />}
+          {selected?.type === 'gate' || accountPage === 'intelpark' || addingGate ? <GateIcon size={22} /> : accountPage === 'xiaomi' ? <UserRound size={22} /> : selected?.type === 'tv' ? <Tv2 size={22} /> : selected?.type === 'frog' ? <Monitor size={22} /> : selected?.type === 'pixel' ? <Smartphone size={22} /> : selected?.type === 'polaris_kettle' ? <Coffee size={22} /> : <Lightbulb size={22} />}
         </div>}
         <div className="min-w-0 flex-1">
           {!detail && <p className="text-[11px] font-bold uppercase tracking-[.22em] text-muted-foreground desktop:hidden">Frog</p>}
@@ -215,7 +221,7 @@ export default function App() {
       </details>}
       {accountPage === 'intelpark' ? <IntelparkAccount /> : accountPage === 'xiaomi' ? <XiaomiAccounts /> : selected ? <>
         {selected.type === 'tv' ? <TvPanel key={selected.id} deviceId={selected.id} onUpdated={refresh} onRemove={removeSelected} isRemoving={remove.isPending} />
-          : selected.type === 'computer' ? <ComputerPanel key={selected.id} device={selected} onUpdated={refresh} onRemove={removeSelected} isRemoving={remove.isPending} />
+          : selected.type === 'frog' ? <FrogPanel key={selected.id} device={selected} onUpdated={refresh} onRemove={removeSelected} isRemoving={remove.isPending} />
           : selected.type === 'pixel' ? <PixelPanel key={selected.id} device={selected} onUpdated={refresh} onRemove={removeSelected} isRemoving={remove.isPending} />
           : selected.type === 'gate' ? <GatePanel key={selected.id} device={selected} onRemove={removeSelected} isRemoving={remove.isPending} onAccount={openAccount} />
           : selected.type === 'polaris_kettle' ? <PolarisKettlePanel key={selected.id} device={selected}
@@ -252,7 +258,7 @@ export default function App() {
         </> : <div className="space-y-3">
           <AppUpdates updates={updates} />
           <StartupSettings />
-          <ComputerApiSettings />
+          <FrogApiSettings />
           <Button variant="outline" className="h-auto bg-card flex w-full items-center justify-start gap-3 p-5 text-left text-sm font-semibold" onClick={openAccount}>
             <GateIcon size={20} />Intelpark account<ChevronRight size={18} className="ml-auto" />
           </Button>
@@ -270,7 +276,7 @@ export default function App() {
                 <Button variant="outline" size="lg" disabled={importConfig.isPending}><ClipboardPaste size={17} /> Import from clipboard</Button>
               </ConfirmAction>
             </div>
-            <p className="mt-3 text-xs leading-5 text-muted-foreground">The exported TOML includes device tokens, Xiaomi and Intelpark account sessions, pairing keys, computer API tokens, and SSH private keys. Clear your clipboard after transferring it.</p>
+            <p className="mt-3 text-xs leading-5 text-muted-foreground">The exported TOML includes device tokens, Xiaomi and Intelpark account sessions, Frog peer API tokens, and SSH private keys. Clear your clipboard after transferring it.</p>
           </Card>
         </div>}
       </div>

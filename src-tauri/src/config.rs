@@ -2,7 +2,7 @@ use crate::{
     cloud::{SavedXiaomiAccount, XiaomiAccountView},
     devices::{
         bedside_lamp::LampConfig,
-        computer::ComputerConfig,
+        frog::FrogConfig,
         gate::{GateSettings, IntelparkAccount},
         polaris_kettle::KettleConfig,
         pixel::PixelConfig,
@@ -11,9 +11,9 @@ use crate::{
 };
 use serde::{Deserialize, Serialize};
 use std::{
-    fs,
+    fs::{self, File, OpenOptions},
+    io::Write,
     path::{Path, PathBuf},
-    sync::{Mutex, OnceLock},
 };
 use tauri::{AppHandle, Manager};
 use tauri_plugin_clipboard_manager::ClipboardExt;
@@ -85,12 +85,26 @@ pub(crate) struct DeviceEntry {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub(crate) enum DeviceSettings {
     Tv(TvConfig),
-    Computer(ComputerConfig),
+    Frog(FrogConfig),
     BedsideLamp(LampConfig),
     ColorBulb(LampConfig),
     PolarisKettle(KettleConfig),
     Gate(GateSettings),
     Pixel(PixelConfig),
+}
+
+impl DeviceSettings {
+    pub(crate) fn kind(&self) -> &'static str {
+        match self {
+            Self::Tv(_) => "tv",
+            Self::Frog(_) => "frog",
+            Self::BedsideLamp(_) => "bedside_lamp",
+            Self::ColorBulb(_) => "color_bulb",
+            Self::PolarisKettle(_) => "polaris_kettle",
+            Self::Gate(_) => "gate",
+            Self::Pixel(_) => "pixel",
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -106,19 +120,18 @@ pub(crate) struct DeviceSummary {
 
 impl From<&DeviceEntry> for DeviceSummary {
     fn from(device: &DeviceEntry) -> Self {
-        let (device_type, address) = match &device.settings {
-            DeviceSettings::Tv(settings) => ("tv", settings.tv_ip.clone()),
-            DeviceSettings::Computer(settings) => ("computer", settings.options.host.clone()),
-            DeviceSettings::BedsideLamp(settings) => ("bedside_lamp", settings.ip.clone()),
-            DeviceSettings::ColorBulb(settings) => ("color_bulb", settings.ip.clone()),
-            DeviceSettings::PolarisKettle(settings) => ("polaris_kettle", settings.ip.to_string()),
-            DeviceSettings::Gate(settings) => ("gate", settings.property.clone()),
-            DeviceSettings::Pixel(settings) => ("pixel", settings.address()),
+        let address = match &device.settings {
+            DeviceSettings::Tv(settings) => settings.tv_ip.clone(),
+            DeviceSettings::Frog(settings) => settings.host.clone(),
+            DeviceSettings::BedsideLamp(settings) | DeviceSettings::ColorBulb(settings) => settings.ip.clone(),
+            DeviceSettings::PolarisKettle(settings) => settings.ip.to_string(),
+            DeviceSettings::Gate(settings) => settings.property.clone(),
+            DeviceSettings::Pixel(settings) => settings.address(),
         };
         Self {
             id: device.id.clone(),
             name: device.name.clone(),
-            device_type,
+            device_type: device.settings.kind(),
             address,
             quick_temperatures: match &device.settings {
                 DeviceSettings::PolarisKettle(settings) => Some(settings.quick_temperatures),
@@ -128,9 +141,17 @@ impl From<&DeviceEntry> for DeviceSummary {
     }
 }
 
-fn lock() -> &'static Mutex<()> {
-    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
-    LOCK.get_or_init(|| Mutex::new(()))
+pub(crate) fn lock(path: &Path) -> Result<File, String> {
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path.with_extension("lock"))
+        .map_err(|error| error.to_string())?;
+    // The desktop and Windows boot receiver can access this file in different processes.
+    fs2::FileExt::lock_exclusive(&file).map_err(|error| error.to_string())?;
+    Ok(file)
 }
 
 pub(crate) fn path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -139,14 +160,13 @@ pub(crate) fn path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir.join("frog.toml"))
 }
 
-fn read_unlocked(app: &AppHandle) -> Result<AppConfig, String> {
-    let path = path(app)?;
+fn read_unlocked(app: &AppHandle, path: &Path) -> Result<AppConfig, String> {
     if !path.exists() {
         let config = migrate(app)?;
-        write_unlocked(app, &config)?;
+        write_file(path, &config)?;
         return Ok(config);
     }
-    parse(&fs::read_to_string(path).map_err(|e| e.to_string())?)
+    read_file_unlocked(path)?.ok_or_else(|| "Frog configuration file was removed".into())
 }
 
 pub(crate) fn parse(source: &str) -> Result<AppConfig, String> {
@@ -161,13 +181,35 @@ pub(crate) fn parse(source: &str) -> Result<AppConfig, String> {
         .try_into()
         .map_err(|e| format!("Invalid Frog config: {e}"))?;
     for (position, entry) in devices.into_iter().enumerate() {
-        match entry.clone().try_into() {
+        let mut updated = entry.clone();
+        migrate_computer_entry(&mut updated);
+        match updated.try_into() {
             Ok(device) => config.devices.push(device),
             Err(_) => config.skipped_devices.push(SkippedDevice { position, entry }),
         }
     }
     validate(&config)?;
     Ok(config)
+}
+
+fn migrate_computer_entry(entry: &mut toml::Value) {
+    let Some(settings) = entry.get_mut("settings").and_then(toml::Value::as_table_mut) else {
+        return;
+    };
+    if settings.get("type").and_then(toml::Value::as_str) != Some("computer") {
+        return;
+    }
+    if settings.get("transport").and_then(toml::Value::as_str) != Some("frog") {
+        settings.insert("port".into(), toml::Value::Integer(crate::frog_api::PORT.into()));
+    }
+    let peer_id = settings.get("peer_code").and_then(toml::Value::as_str)
+        .and_then(|code| code.strip_prefix("frog-v1:"))
+        .and_then(|code| code.split_once(':'))
+        .and_then(|(id, _)| Uuid::parse_str(id).ok());
+    if let Some(id) = peer_id {
+        settings.insert("peer_id".into(), toml::Value::String(id.to_string()));
+    }
+    settings.insert("type".into(), toml::Value::String("frog".into()));
 }
 
 fn serialize(config: &AppConfig) -> Result<String, String> {
@@ -183,20 +225,55 @@ fn serialize(config: &AppConfig) -> Result<String, String> {
 }
 
 pub(crate) fn read_file(path: &Path) -> Result<AppConfig, String> {
-    let _guard = lock().lock().map_err(|e| e.to_string())?;
-    parse(&fs::read_to_string(path).map_err(|e| e.to_string())?)
+    read_file_if_present(path)?.ok_or_else(|| "Frog configuration file does not exist".into())
+}
+
+pub(crate) fn read_file_if_present(path: &Path) -> Result<Option<AppConfig>, String> {
+    let _guard = lock(path)?;
+    read_file_unlocked(path)
+}
+
+fn read_file_unlocked(path: &Path) -> Result<Option<AppConfig>, String> {
+    match fs::read_to_string(path) {
+        Ok(source) => parse(&source).map(Some),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error.to_string()),
+    }
 }
 
 pub(crate) fn update_file<T>(
     path: &Path,
     edit: impl FnOnce(&mut AppConfig) -> Result<T, String>,
 ) -> Result<T, String> {
-    let _guard = lock().lock().map_err(|e| e.to_string())?;
-    let mut config = parse(&fs::read_to_string(path).map_err(|e| e.to_string())?)?;
+    let _guard = lock(path)?;
+    let mut config = read_file_unlocked(path)?.ok_or("Frog configuration file does not exist")?;
     let result = edit(&mut config)?;
-    validate(&config)?;
-    fs::write(path, serialize(&config)?).map_err(|e| e.to_string())?;
+    write_file(path, &config)?;
     Ok(result)
+}
+
+pub(crate) fn export_file(path: &Path) -> Result<String, String> {
+    let _guard = lock(path)?;
+    export_file_unlocked(path)
+}
+
+fn export_file_unlocked(path: &Path) -> Result<String, String> {
+    serialize(&read_file_unlocked(path)?.unwrap_or_default())
+}
+
+pub(crate) fn replace_file(
+    path: &Path,
+    imported: &AppConfig,
+    check_current: Option<&dyn Fn(&str) -> bool>,
+) -> Result<bool, String> {
+    let _guard = lock(path)?;
+    if let Some(check) = check_current {
+        if !check(&export_file_unlocked(path)?) {
+            return Ok(false);
+        }
+    }
+    write_file(path, imported)?;
+    Ok(true)
 }
 
 fn validate(config: &AppConfig) -> Result<(), String> {
@@ -231,7 +308,7 @@ fn validate(config: &AppConfig) -> Result<(), String> {
         }
         match &device.settings {
             DeviceSettings::Tv(settings) => settings.validate()?,
-            DeviceSettings::Computer(settings) => settings.validate()?,
+            DeviceSettings::Frog(settings) => settings.validate()?,
             DeviceSettings::Pixel(settings) => settings.validate()?,
             DeviceSettings::BedsideLamp(settings) => settings.validate()?,
             DeviceSettings::ColorBulb(settings) => settings.validate()?,
@@ -252,36 +329,43 @@ fn validate(config: &AppConfig) -> Result<(), String> {
     Ok(())
 }
 
-fn write_unlocked(app: &AppHandle, config: &AppConfig) -> Result<(), String> {
+fn write_file(path: &Path, config: &AppConfig) -> Result<(), String> {
     validate(config)?;
-    let path = path(app)?;
-    fs::write(&path, serialize(config)?).map_err(|e| e.to_string())?;
+    let directory = path.parent().ok_or("Missing Frog configuration directory")?;
+    let mut file = tempfile::NamedTempFile::new_in(directory).map_err(|e| e.to_string())?;
+    file.write_all(serialize(config)?.as_bytes())
+        .map_err(|e| e.to_string())?;
+    file.persist(path).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+fn refresh_widgets(app: &AppHandle) {
     #[cfg(target_os = "android")]
     {
         use tauri_plugin_tv_python::TvPythonExt;
         let _ = app.tv_python().refresh_widgets();
     }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).map_err(|e| e.to_string())?;
-    }
-    Ok(())
+    #[cfg(not(target_os = "android"))]
+    let _ = app;
 }
 
 pub(crate) fn read(app: &AppHandle) -> Result<AppConfig, String> {
-    let _guard = lock().lock().map_err(|e| e.to_string())?;
-    read_unlocked(app)
+    let path = path(app)?;
+    let _guard = lock(&path)?;
+    read_unlocked(app, &path)
 }
 
 pub(crate) fn update<T>(
     app: &AppHandle,
     edit: impl FnOnce(&mut AppConfig) -> Result<T, String>,
 ) -> Result<T, String> {
-    let _guard = lock().lock().map_err(|e| e.to_string())?;
-    let mut config = read_unlocked(app)?;
+    let path = path(app)?;
+    let guard = lock(&path)?;
+    let mut config = read_unlocked(app, &path)?;
     let result = edit(&mut config)?;
-    write_unlocked(app, &config)?;
+    write_file(&path, &config)?;
+    drop(guard);
+    refresh_widgets(app);
     Ok(result)
 }
 
@@ -433,10 +517,14 @@ pub(crate) fn import_config_from_clipboard(app: AppHandle) -> Result<Vec<DeviceS
     };
     let imported = parse(&content)?;
     let summaries = imported.devices.iter().map(DeviceSummary::from).collect();
-    let _guard = lock().lock().map_err(|e| e.to_string())?;
-    write_unlocked(&app, &imported)?;
-    app.state::<crate::devices::gate_media::Media>().clear();
+    replace_file(&path(&app)?, &imported, None)?;
+    refresh_after_replacement(&app);
     Ok(summaries)
+}
+
+pub(crate) fn refresh_after_replacement(app: &AppHandle) {
+    refresh_widgets(app);
+    app.state::<crate::devices::gate_media::Media>().clear();
 }
 
 fn migrate(app: &AppHandle) -> Result<AppConfig, String> {
@@ -504,6 +592,50 @@ fn migrate_files(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn computer_entries_migrate_to_frog_peers_without_old_credentials() {
+        let config = parse(r#"
+version = 1
+[[devices]]
+id = "d44509c4-656a-4f1b-9748-a2b0bc89bcdb"
+name = "Desk PC"
+[devices.settings]
+type = "computer"
+host = "192.168.1.50"
+port = 47921
+transport = "frog"
+os = "windows"
+mac = "00:12:34:56:78:90"
+broadcast = "192.168.1.255"
+peer_code = "frog-v1:da9e512e-6a39-4f37-bf00-e38ef2d2f870:old-credential"
+[[devices]]
+id = "0abdace3-8cc6-44a8-b8aa-649c6914de38"
+name = "Mac"
+[devices.settings]
+type = "computer"
+host = "mac.local"
+port = 22
+os = "macos"
+private_key = "old-ssh-key"
+mac = ""
+broadcast = "255.255.255.255"
+"#).unwrap();
+        let DeviceSettings::Frog(pc) = &config.devices[0].settings else { panic!("Expected a Frog peer"); };
+        assert_eq!(config.devices[0].name, "Desk PC");
+        assert_eq!(pc.host, "192.168.1.50");
+        assert_eq!(pc.port, 47921);
+        assert_eq!(pc.peer_id.unwrap().to_string(), "da9e512e-6a39-4f37-bf00-e38ef2d2f870");
+        assert_eq!(pc.wake.mac, "00:12:34:56:78:90");
+        assert_eq!(pc.wake.broadcast.to_string(), "192.168.1.255");
+        let DeviceSettings::Frog(mac) = &config.devices[1].settings else { panic!("Expected a Frog peer"); };
+        assert_eq!(mac.host, "mac.local");
+        assert_eq!(mac.port, 47921);
+        assert!(pc.token.is_empty() && mac.token.is_empty());
+        let exported = serialize(&config).unwrap();
+        assert!(!exported.contains("old-credential") && !exported.contains("old-ssh-key"));
+        assert_eq!(parse(&exported).unwrap().devices.len(), 2);
+    }
     #[test]
     fn config_round_trip() {
         let mut tv = TvConfig::default();

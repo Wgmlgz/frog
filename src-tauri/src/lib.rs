@@ -3,13 +3,14 @@ mod cloud;
 mod config;
 mod devices;
 mod discovery;
+mod frog_api;
 mod setup;
 mod updates;
 #[cfg(target_os = "android")]
 mod widget;
 
 use devices::bedside_lamp;
-use devices::{computer, computer_peer, gate, gate_media, pixel, polaris_kettle, tv};
+use devices::{frog, gate, gate_media, pixel, polaris_kettle, tv};
 
 fn app_context() -> tauri::Context<tauri::Wry> {
     tauri::generate_context!()
@@ -26,9 +27,9 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
         .manage(gate_media::Media::default())
-        .manage(computer_peer::Receiver::default())
+        .manage(frog_api::ApiState::default())
         .setup(|app| {
-            tauri::async_runtime::spawn(computer_peer::start_saved(app.handle().clone()));
+            tauri::async_runtime::spawn(frog_api::start(app.handle().clone()));
             Ok(())
         })
         .manage(polaris_kettle::Sessions::default())
@@ -63,13 +64,13 @@ pub fn run() {
         pixel::pixel_arm,
         pixel::pixel_audio,
         pixel::pixel_end,
-        computer::get_computer,
-        computer::save_computer,
-        computer::check_computer,
-        computer::computer_power,
-        computer_peer::computer_api_status,
-        computer_peer::set_computer_api,
-        computer_peer::copy_computer_api_token,
+        frog::get_frog_settings,
+        frog::save_frog,
+        frog::frog_peer_state,
+        frog::frog_peer_power,
+        frog_api::server::api_status,
+        frog_api::server::copy_api_token,
+        frog_api::server::rotate_api_token,
         config::reorder_device,
         gate::intelpark,
         config::list_xiaomi_accounts,
@@ -117,7 +118,9 @@ pub fn run() {
 
 #[cfg(target_os = "windows")]
 pub fn run_lan_receiver(path: std::path::PathBuf) {
-    tauri::async_runtime::block_on(computer_peer::run_background(path));
+    if let Some(directory) = path.parent() {
+        tauri::async_runtime::block_on(frog_api::run_background(directory.join("frog.toml")));
+    }
 }
 
 

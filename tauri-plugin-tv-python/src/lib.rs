@@ -21,6 +21,17 @@ struct UpdateInstaller {
     opened: bool,
 }
 
+#[derive(Deserialize)]
+pub struct BatteryStatus {
+    pub percent: u8,
+    pub charging: bool,
+}
+
+#[derive(Deserialize)]
+struct BatteryResponse {
+    battery: Option<BatteryStatus>,
+}
+
 pub struct TvPython<R: Runtime>(PluginHandle<R>);
 
 pub struct MulticastGuard<'a, R: Runtime>(&'a PluginHandle<R>);
@@ -32,6 +43,10 @@ impl<R: Runtime> Drop for MulticastGuard<'_, R> {
 }
 
 impl<R: Runtime> TvPython<R> {
+    pub fn battery_status(&self) -> Result<Option<BatteryStatus>, tauri::plugin::mobile::PluginInvokeError> {
+        let response: BatteryResponse = self.0.run_mobile_plugin("batteryStatus", ())?;
+        Ok(response.battery)
+    }
     pub fn install_update(&self) -> Result<bool, tauri::plugin::mobile::PluginInvokeError> {
         let response: UpdateInstaller = self.0.run_mobile_plugin("installUpdate", ())?;
         Ok(response.opened)

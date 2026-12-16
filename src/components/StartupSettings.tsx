@@ -24,7 +24,7 @@ export default function StartupSettings() {
     onSuccess: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: settingsKey }),
-        client.invalidateQueries({ queryKey: ['computer-api-status'] }),
+        client.invalidateQueries({ queryKey: ['frog-api-status'] }),
       ])
     },
   })
@@ -44,10 +44,10 @@ export default function StartupSettings() {
     </div>
     {boot !== null && <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-4">
       <div>
-        <p className="text-sm">Start the LAN power API before sign-in</p>
-        <p className="mt-1 text-xs text-muted-foreground">The receiver starts at boot when the LAN power API is enabled.</p>
+        <p className="text-sm">Start the Frog API before sign-in</p>
+        <p className="mt-1 text-xs text-muted-foreground">Keeps this computer reachable from paired clients at the Windows sign-in screen.</p>
       </div>
-      <Button variant="outline" aria-pressed={boot} aria-label="Start the LAN power API before sign-in" disabled={toggle.isPending}
+      <Button variant="outline" aria-pressed={boot} aria-label="Start the Frog API before sign-in" disabled={toggle.isPending}
         onClick={() => toggle.mutate({ command: 'set_receiver_at_boot', enabled: !boot })}>
         {boot ? 'On' : 'Off'}
       </Button>

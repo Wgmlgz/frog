@@ -1,0 +1,4 @@
+{"action":"","duration_ms":7393.572199995106,"error_code":-32601,"namespace":"server/discover","ok":false,"params_hash":"7b3631963390f4ea3a22b8a5724459650ddb6e5b","result_bytes":158,"ts":"2026-12-16T17:46:21Z"}
+{"action":"","duration_ms":1452.5986000007833,"error_code":null,"namespace":"tools/list","ok":true,"params_hash":"34ad816477914b508792559a55e796c7584935b9","result_bytes":52319,"ts":"2026-12-16T17:46:27Z"}
+{"action":"","duration_ms":803.4903000007034,"error_code":-32601,"namespace":"resources/templates/list","ok":false,"params_hash":"25e24301d7c1a29ed8105386a2d82f73811f7e43","result_bytes":167,"ts":"2026-12-16T17:46:27Z"}
+{"action":"","duration_ms":7.753799996862654,"error_code":-32601,"namespace":"resources/list","ok":false,"params_hash":"7336705ad0fd3a0d88a4ea2ff1ec3e493ebc9d38","result_bytes":157,"ts":"2026-12-16T17:46:27Z"}

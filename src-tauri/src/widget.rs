@@ -32,7 +32,7 @@ fn run(config_path: &str, toggle: bool) -> Result<&'static str, String> {
             DeviceSettings::Tv(_)
             | DeviceSettings::Gate(_)
             | DeviceSettings::PolarisKettle(_)
-            | DeviceSettings::Computer(_)
+            | DeviceSettings::Frog(_)
             | DeviceSettings::Pixel(_) => None,
         })
         .collect();
@@ -205,7 +205,7 @@ pub extern "system" fn Java_com_wgmlgz_frog_tvpython_LampWidgetNative_devices(
                 DeviceSettings::BedsideLamp(_) | DeviceSettings::ColorBulb(_) => "lamp",
                 DeviceSettings::Gate(_)
                 | DeviceSettings::PolarisKettle(_)
-                | DeviceSettings::Computer(_)
+                | DeviceSettings::Frog(_)
                 | DeviceSettings::Pixel(_) => return None,
             };
             Some(json!({"id":device.id,"name":device.name,"type":kind}))

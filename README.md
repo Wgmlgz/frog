@@ -16,42 +16,56 @@ The app uses Tauri 2, React 19, TypeScript, Vite, Tailwind CSS 4, and TanStack Q
 
 The TV has already been rooted and paired in this workspace. A new TV is added after the pairing prompt is accepted on the TV. An OpenSSH private key can be pasted during setup or later in Settings; remote buttons work without it, while audio and Bluetooth controls require root SSH. Lamp setup supports `yeelink.light.bslamp1` and `yeelink.light.color4`. Routine lamp control remains local after the token has been retrieved.
 
-## Computer power controls
+## Frog peers
 
-Choose **Devices → Add device → Computer** to add a Windows, Linux (systemd), or macOS target. Frog sends Wake-on-LAN as a UDP broadcast, even when the target is off. Sleep, Shut down, and Restart use either SSH or the target’s Frog LAN API. Desktop and Android controllers support both connection methods.
+On the receiving device, open **Settings → Frog API** and copy its API token. On the controller, choose **Devices → Add device → Frog**, then enter the device’s name, address, port, and token. Frog verifies the receiving host and saves its peer ID. Its **Status** tab shows battery state when available and the power actions supported by that host. In **Settings**, enter the target’s Ethernet MAC and IPv4 broadcast address to enable Wake-on-LAN from another Frog on the same LAN.
 
-### Frog LAN API
+Set up the peers once, then export and import the same configuration across your installations. The export includes saved peer tokens. Each installation keeps its own identity and receiving token separately and labels its own entry **This device**.
 
-On the target computer, open **Settings → LAN power API**, select **Enable API**, and copy its token. On the controller, choose **Frog LAN API** as the connection method and enter the target’s host, port, and token. The receiver runs when desktop Frog is open. Use **Settings → Startup → Open Frog at sign-in** to launch the app automatically. On Windows, **Start the LAN power API before sign-in** creates a startup task under your user account so the receiver also runs at the sign-in screen. Run Frog as administrator if Windows denies changing the boot setting. Both startup options are off by default. Power commands run with the account permissions described below. If the system firewall prompts, allow the receiver on the local network.
+Existing Computer entries become Frog peers and retain their names, addresses, and Wake-on-LAN settings. Enter the receiving Frog’s API token in each migrated entry. Entries previously configured for SSH use the default Frog API port. The previous pairing codes expire with this update.
 
-On Windows, running `frog.exe --enable-startup` from an elevated terminal enables both startup options without opening Frog’s window. Enable the LAN power API separately to give the receiver a token.
+### Frog HTTP API
 
-The same HTTP endpoints work from other programs. The receiver listens on TCP port `47921` and accepts connections from the directly connected IPv4 subnet. Bearer tokens and requests travel unencrypted, so enable the feature only on a trusted LAN. Disabling the API revokes the token.
+The API starts with Frog on desktop and Android. On Windows, **Settings → Startup → Start the Frog API before sign-in** starts the receiver at boot under your user account. Running `frog.exe --enable-startup` from an elevated terminal enables both Windows startup options.
+
+The receiver listens on TCP port `47921` and accepts connections from the directly connected IPv4 subnet. If prompted, allow Frog through the firewall on the local network. HTTP bearer tokens provide full API access and travel unencrypted. Use them on a trusted LAN. **Replace token** in **Settings → Frog API** invalidates the previous token.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/v1/status` | Read the receiver’s OS and check authentication |
-| POST | `/v1/power/sleep` | Suspend the target |
-| POST | `/v1/power/shutdown` | Shut down the target |
-| POST | `/v1/power/restart` | Reboot the target |
+| GET | `/v1/peer` | Read the receiver’s stable ID, API version, and OS |
+| GET | `/v1/devices` | List devices and their API capabilities |
+| GET | `/v1/devices/{id}/state` | Read Frog or lamp state |
+| POST | `/v1/devices/{id}/actions` | Send a JSON device action |
+| GET | `/v1/config` | Export the complete saved configuration as TOML |
+| PUT | `/v1/config` | Validate and replace the saved configuration from UTF-8 TOML |
+
+The receiving Frog has device ID `self`. Its state includes the peer ID, OS, available actions, and battery percentage and charging state when available. Desktop hosts expose `sleep`, `shutdown`, and `restart`. The `wake` action is available on saved peers with Wake-on-LAN settings, even if the target host’s API is offline. Lamps support `set_lamp_power` with an `on` boolean.
 
 ```sh
 export FROG_URL=http://192.168.1.50:47921
-# Set FROG_TOKEN to the token copied from the target.
-curl --fail-with-body -H "Authorization: Bearer $FROG_TOKEN" "$FROG_URL/v1/status"
-curl --fail-with-body -X POST -H "Authorization: Bearer $FROG_TOKEN" "$FROG_URL/v1/power/sleep"
+# Set FROG_TOKEN to the API token copied from the receiving Frog.
+curl --fail-with-body -H "Authorization: Bearer $FROG_TOKEN" "$FROG_URL/v1/devices/self/state"
 ```
 
-Responses are JSON. Power requests return `accepted` when the OS command succeeds or `unconfirmed` when it does not report a result. The link can also drop before a reply during a transition. A bad token returns HTTP 401 and an in-progress power command returns HTTP 409.
+Power results include `accepted`, `unconfirmed`, and `wake_sent`. Check the device before retrying a transition with an uncertain outcome. A bad token returns HTTP 401 and an in-progress local power command returns HTTP 409.
 
-### SSH setup
+`GET /v1/config` returns `application/toml` and an `ETag`. To change one entry, fetch the current TOML, edit it, and send the whole document back. Pass the returned `ETag` as `If-Match` to avoid replacing a newer config. The write returns `204 No Content` on success or `412 Precondition Failed` if the config changed. The body limit is 2 MiB. The TOML contains saved credentials, just like clipboard export. The receiving Frog’s API token and identity live separately in `frog-api.json`.
 
-1. Enable the target’s SSH server. On macOS, turn on **System Settings → General → Sharing → Remote Login**.
-2. Create a dedicated Ed25519 key with `ssh-keygen -t ed25519 -f frog-computer` and leave the passphrase blank. Authorize the contents of `frog-computer.pub` for the target SSH user. This typically goes in `~/.ssh/authorized_keys`. Windows OpenSSH uses `%ProgramData%\ssh\administrators_authorized_keys` for administrator accounts with the default server configuration. Paste the dedicated private key into Frog.
-3. On the target, run `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` on Linux or macOS, or `ssh-keygen -lf "$env:ProgramData\ssh\ssh_host_ed25519_key.pub"` in Windows PowerShell. Paste the `SHA256:…` fingerprint into Frog. Save the device and use **Check SSH connection** to verify authentication and the selected operating system.
-4. For Wake, enter the wired network adapter’s MAC and an IPv4 broadcast address for the target’s LAN. If the computer supports Wake-on-LAN, enable it in the firmware and OS. On macOS, enable **Wake for network access** and test from sleep. Wake from full shutdown depends on the hardware and firmware. On Windows, use a full shutdown to test and check Fast Startup if waking from the Start menu’s Shut down fails.
+```sh
+umask 077
+curl --fail-with-body -D frog-headers.txt -o frog.toml \
+  -H "Authorization: Bearer $FROG_TOKEN" "$FROG_URL/v1/config"
+# Edit frog.toml and set FROG_CONFIG_ETAG to the quoted ETag from frog-headers.txt.
+curl --fail-with-body -X PUT --data-binary @frog.toml \
+  -H "Authorization: Bearer $FROG_TOKEN" -H 'Content-Type: application/toml' \
+  -H "If-Match: $FROG_CONFIG_ETAG" "$FROG_URL/v1/config"
+```
 
-The account running the desktop receiver or accepting the SSH connection needs permission to run the power commands. On Windows, use an account with the **Shut down the system** user right. On Linux and macOS, a local administrator can use `visudo` to grant passwordless sudo for the exact commands below. Replace `froguser` with the SSH username and use only entries for the target operating system.
+See the [API coverage table](docs/api-coverage.md) for the remaining UI-only operations.
+
+### Desktop power permissions
+
+Desktop power commands use the account running Frog. On Windows, the account needs the **Shut down the system** user right. On Linux or macOS, a local administrator can grant the Frog account permission for the commands below. Use the entries for the target operating system and replace `froguser` with the username.
 
 Linux (systemd, with `systemctl` at `/usr/bin/systemctl`):
 
@@ -64,8 +78,6 @@ macOS:
 ```sudoers
 froguser ALL=(root) NOPASSWD: /usr/bin/pmset sleepnow, /sbin/shutdown -h now, /sbin/shutdown -r now
 ```
-
-Frog stores the dedicated SSH key or the target API token in the controller config. Transferring the config to another Frog instance also transfers those controller credentials. The receiving instance’s own token is managed separately.
 
 ## Development
 

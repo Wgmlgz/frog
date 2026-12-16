@@ -8,6 +8,7 @@ import android.content.Intent
 import android.net.Uri
 import android.net.wifi.WifiManager
 import android.os.Build
+import android.os.BatteryManager
 import android.provider.Settings
 import android.webkit.WebView
 import androidx.core.content.FileProvider
@@ -98,6 +99,20 @@ class TvPythonPlugin(private val activity: Activity) : Plugin(activity) {
                 invoke.reject(error.message ?: "Could not open the Frog installer")
             }
         }
+    }
+
+    @Command
+    fun batteryStatus(invoke: Invoke) {
+        val manager = activity.getSystemService(BatteryManager::class.java)
+        val percent = manager?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val response = JSObject()
+        if (manager != null && percent != null && percent in 0..100) {
+            response.put("battery", JSObject().apply {
+                put("percent", percent)
+                put("charging", manager.isCharging)
+            })
+        }
+        invoke.resolve(response)
     }
 
     @Command

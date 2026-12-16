@@ -246,7 +246,7 @@ pub(crate) async fn discover_devices(app: AppHandle) -> Result<Vec<Candidate>, S
                 DeviceSettings::BedsideLamp(settings) | DeviceSettings::ColorBulb(settings) => {
                     Some(("xiaomi_miio", settings.ip.clone()))
                 }
-                DeviceSettings::Gate(_) | DeviceSettings::PolarisKettle(_) | DeviceSettings::Computer(_) | DeviceSettings::Pixel(_) => None,
+                DeviceSettings::Gate(_) | DeviceSettings::PolarisKettle(_) | DeviceSettings::Frog(_) | DeviceSettings::Pixel(_) => None,
             })
             .collect();
         let lamp_ids: HashSet<_> = existing

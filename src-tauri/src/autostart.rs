@@ -72,9 +72,6 @@ pub(crate) async fn set_receiver_at_boot(app: AppHandle, enabled: bool) -> Resul
     #[cfg(target_os = "windows")]
     {
         windows_task(&app, if enabled { "enable" } else { "disable" }).await?;
-        if !enabled {
-            crate::devices::computer_peer::start_saved(app).await;
-        }
         Ok(())
     }
     #[cfg(not(target_os = "windows"))]
@@ -93,7 +90,7 @@ async fn windows_task(app: &AppHandle, operation: &str) -> Result<String, String
     let script = include_str!("windows_boot_receiver.ps1");
     let script_utf16: Vec<_> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
     let executable = std::env::current_exe().map_err(|error| error.to_string())?;
-    let token_path = crate::devices::computer_peer::token_path(app)?;
+    let config_path = crate::config::path(app)?;
     let mut command = Command::new("powershell.exe");
     command
         .creation_flags(0x08000000) // CREATE_NO_WINDOW
@@ -101,7 +98,7 @@ async fn windows_task(app: &AppHandle, operation: &str) -> Result<String, String
         .arg(STANDARD.encode(script_utf16))
         .env("FROG_BOOT_OPERATION", operation)
         .env("FROG_BOOT_EXECUTABLE", executable)
-        .env("FROG_BOOT_TOKEN_PATH", token_path)
+        .env("FROG_BOOT_CONFIG_PATH", config_path)
         .kill_on_drop(true);
     let output = timeout(Duration::from_secs(20), command.output())
         .await

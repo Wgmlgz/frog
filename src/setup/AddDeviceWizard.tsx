@@ -7,7 +7,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { invoke } from '@tauri-apps/api/core'
 import { ChevronRight, Coffee, Lightbulb, Monitor, RefreshCw, Search, Smartphone, Tv2 } from 'lucide-react'
-import ComputerSettings from '../devices/computer/ComputerSettings'
+import FrogSettings from '../devices/frog/FrogSettings'
 import PixelSetup from '../devices/pixel/PixelSetup'
 import GateIcon from '../devices/gate/GateIcon'
 import { useState } from 'react'
@@ -24,7 +24,7 @@ const message = (error: unknown) => error instanceof Error ? error.message : Str
 
 export default function AddDeviceWizard({ onDone, onCancel, onAddGate }: { onDone: (device: Device) => void; onCancel: () => void; onAddGate: () => void }) {
   const [addingPixel, setAddingPixel] = useState(false)
-  const [addingComputer, setAddingComputer] = useState(false)
+  const [addingFrog, setAddingFrog] = useState(false)
   const [selected, setSelected] = useState<Candidate | null>(null)
   const [name, setName] = useState('')
   const [manualIp, setManualIp] = useState('')
@@ -85,15 +85,15 @@ export default function AddDeviceWizard({ onDone, onCancel, onAddGate }: { onDon
   const SelectedIcon = selected ? candidateIcons[selected.kind] : null
 
   if (addingPixel) return <PixelSetup onSaved={onDone} onCancel={() => setAddingPixel(false)} />
-  if (addingComputer) return <ComputerSettings onSaved={onDone} onCancel={() => setAddingComputer(false)} />
+  if (addingFrog) return <FrogSettings onSaved={onDone} onCancel={() => setAddingFrog(false)} />
 
   return <div className="space-y-4">
     {!selected ? <>
       <Button variant="outline" className="h-auto bg-card flex w-full items-center justify-start gap-3 p-5 text-left font-semibold" onClick={onAddGate}>
         <GateIcon size={21} />Intelpark gates<ChevronRight size={18} className="ml-auto" />
       </Button>
-      <Button variant="outline" className="h-auto bg-card flex w-full items-center justify-start gap-3 p-5 text-left font-semibold" onClick={() => setAddingComputer(true)}>
-        <Monitor size={21} />Computer<ChevronRight size={18} className="ml-auto" />
+      <Button variant="outline" className="h-auto bg-card flex w-full items-center justify-start gap-3 p-5 text-left font-semibold" onClick={() => setAddingFrog(true)}>
+        <Monitor size={21} />Frog<ChevronRight size={18} className="ml-auto" />
       </Button>
       <Button variant="outline" className="h-auto bg-card flex w-full items-center justify-start gap-3 p-5 text-left font-semibold" onClick={() => setAddingPixel(true)}>
         <Smartphone size={21} />Pixel Call Server<ChevronRight size={18} className="ml-auto" />
