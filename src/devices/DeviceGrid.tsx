@@ -1,7 +1,7 @@
 import { DndContext, DragOverlay, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core'
 import { SortableContext, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { Coffee, GripVertical, Lightbulb, Monitor, Plus, Tv2 } from 'lucide-react'
+import { Coffee, GripVertical, Lightbulb, Monitor, Plus, Smartphone, Tv2 } from 'lucide-react'
 import GateIcon from './gate/GateIcon'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -12,7 +12,7 @@ const cardClass = 'relative h-16 w-full min-w-0 gap-1.5 rounded-xl bg-card px-2'
 const handleClass = 'absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground'
 
 function DeviceCardContent({ device }: { device: Device }) {
-  const Icon = device.type === 'tv' ? Tv2 : device.type === 'computer' ? Monitor : device.type === 'gate' ? GateIcon : device.type === 'polaris_kettle' ? Coffee : Lightbulb
+  const Icon = device.type === 'tv' ? Tv2 : device.type === 'computer' ? Monitor : device.type === 'pixel' ? Smartphone : device.type === 'gate' ? GateIcon : device.type === 'polaris_kettle' ? Coffee : Lightbulb
   return <>
       <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-secondary" aria-hidden="true"><Icon /></span>
       <span className="min-w-0 flex-1 truncate text-center font-semibold desktop:text-start" title={device.name}>{device.name}</span>

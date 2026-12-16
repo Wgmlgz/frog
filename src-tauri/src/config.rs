@@ -5,6 +5,7 @@ use crate::{
         computer::ComputerConfig,
         gate::{GateSettings, IntelparkAccount},
         polaris_kettle::KettleConfig,
+        pixel::PixelConfig,
         tv::TvConfig,
     },
 };
@@ -28,6 +29,37 @@ pub(crate) struct AppConfig {
     #[serde(default)]
     pub(crate) intelpark: Option<IntelparkAccount>,
     pub(crate) devices: Vec<DeviceEntry>,
+    #[serde(skip)]
+    skipped_devices: Vec<SkippedDevice>,
+}
+
+#[derive(Clone)]
+struct SkippedDevice {
+    position: usize,
+    entry: toml::Value,
+}
+
+impl SkippedDevice {
+    fn notice(&self) -> String {
+        let name = self.entry.get("name").and_then(toml::Value::as_str);
+        let kind = self
+            .entry
+            .get("settings")
+            .and_then(|settings| settings.get("type"))
+            .and_then(toml::Value::as_str)
+            .filter(|kind| {
+                kind.len() <= 40
+                    && kind.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+            });
+        let label = match name {
+            Some(name) if !name.trim().is_empty() => name.chars().take(80).collect(),
+            _ => format!("Device entry {}", self.position + 1),
+        };
+        match kind {
+            Some(kind) => format!("{label} ({kind}) has unsupported or invalid settings."),
+            None => format!("{label} has an invalid device entry."),
+        }
+    }
 }
 
 impl Default for AppConfig {
@@ -37,6 +69,7 @@ impl Default for AppConfig {
             xiaomi_accounts: Vec::new(),
             intelpark: None,
             devices: Vec::new(),
+            skipped_devices: Vec::new(),
         }
     }
 }
@@ -57,6 +90,7 @@ pub(crate) enum DeviceSettings {
     ColorBulb(LampConfig),
     PolarisKettle(KettleConfig),
     Gate(GateSettings),
+    Pixel(PixelConfig),
 }
 
 #[derive(Serialize)]
@@ -79,6 +113,7 @@ impl From<&DeviceEntry> for DeviceSummary {
             DeviceSettings::ColorBulb(settings) => ("color_bulb", settings.ip.clone()),
             DeviceSettings::PolarisKettle(settings) => ("polaris_kettle", settings.ip.to_string()),
             DeviceSettings::Gate(settings) => ("gate", settings.property.clone()),
+            DeviceSettings::Pixel(settings) => ("pixel", settings.address()),
         };
         Self {
             id: device.id.clone(),
@@ -115,10 +150,36 @@ fn read_unlocked(app: &AppHandle) -> Result<AppConfig, String> {
 }
 
 pub(crate) fn parse(source: &str) -> Result<AppConfig, String> {
-    let config: AppConfig =
+    let mut document: toml::Table =
         toml::from_str(source).map_err(|e| format!("Invalid Frog config: {e}"))?;
+    let Some(toml::Value::Array(devices)) =
+        document.insert("devices".into(), toml::Value::Array(Vec::new()))
+    else {
+        return Err("Invalid Frog config: expected a devices array".into());
+    };
+    let mut config: AppConfig = toml::Value::Table(document)
+        .try_into()
+        .map_err(|e| format!("Invalid Frog config: {e}"))?;
+    for (position, entry) in devices.into_iter().enumerate() {
+        match entry.clone().try_into() {
+            Ok(device) => config.devices.push(device),
+            Err(_) => config.skipped_devices.push(SkippedDevice { position, entry }),
+        }
+    }
     validate(&config)?;
     Ok(config)
+}
+
+fn serialize(config: &AppConfig) -> Result<String, String> {
+    let mut document = toml::Value::try_from(config).map_err(|e| e.to_string())?;
+    let devices = document
+        .get_mut("devices")
+        .and_then(toml::Value::as_array_mut)
+        .ok_or("Could not serialize Frog devices")?;
+    for skipped in &config.skipped_devices {
+        devices.insert(skipped.position.min(devices.len()), skipped.entry.clone());
+    }
+    toml::to_string_pretty(&document).map_err(|e| e.to_string())
 }
 
 pub(crate) fn read_file(path: &Path) -> Result<AppConfig, String> {
@@ -134,11 +195,7 @@ pub(crate) fn update_file<T>(
     let mut config = parse(&fs::read_to_string(path).map_err(|e| e.to_string())?)?;
     let result = edit(&mut config)?;
     validate(&config)?;
-    fs::write(
-        path,
-        toml::to_string_pretty(&config).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())?;
+    fs::write(path, serialize(&config)?).map_err(|e| e.to_string())?;
     Ok(result)
 }
 
@@ -175,6 +232,7 @@ fn validate(config: &AppConfig) -> Result<(), String> {
         match &device.settings {
             DeviceSettings::Tv(settings) => settings.validate()?,
             DeviceSettings::Computer(settings) => settings.validate()?,
+            DeviceSettings::Pixel(settings) => settings.validate()?,
             DeviceSettings::BedsideLamp(settings) => settings.validate()?,
             DeviceSettings::ColorBulb(settings) => settings.validate()?,
             DeviceSettings::PolarisKettle(settings) => {
@@ -197,11 +255,7 @@ fn validate(config: &AppConfig) -> Result<(), String> {
 fn write_unlocked(app: &AppHandle, config: &AppConfig) -> Result<(), String> {
     validate(config)?;
     let path = path(app)?;
-    fs::write(
-        &path,
-        toml::to_string_pretty(config).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())?;
+    fs::write(&path, serialize(config)?).map_err(|e| e.to_string())?;
     #[cfg(target_os = "android")]
     {
         use tauri_plugin_tv_python::TvPythonExt;
@@ -309,6 +363,15 @@ pub(crate) fn list_devices(app: AppHandle) -> Result<Vec<DeviceSummary>, String>
 }
 
 #[tauri::command]
+pub(crate) fn device_config_notices(app: AppHandle) -> Result<Vec<String>, String> {
+    Ok(read(&app)?
+        .skipped_devices
+        .iter()
+        .map(SkippedDevice::notice)
+        .collect())
+}
+
+#[tauri::command]
 pub(crate) fn reorder_device(
     app: AppHandle,
     device_id: String,
@@ -348,7 +411,7 @@ pub(crate) fn remove_device(app: AppHandle, device_id: String) -> Result<(), Str
 
 #[tauri::command]
 pub(crate) fn export_config_to_clipboard(app: AppHandle) -> Result<(), String> {
-    let content = toml::to_string_pretty(&read(&app)?).map_err(|e| e.to_string())?;
+    let content = serialize(&read(&app)?)?;
     app.clipboard()
         .write_text(content)
         .map_err(|e| format!("Clipboard export failed: {e}"))
@@ -473,8 +536,9 @@ mod tests {
                     settings: DeviceSettings::BedsideLamp(lamp),
                 },
             ],
+            skipped_devices: Vec::new(),
         };
-        let text = toml::to_string_pretty(&config).unwrap();
+        let text = serialize(&config).unwrap();
         let parsed = parse(&text).unwrap();
         assert_eq!(parsed.devices.len(), 2);
         assert_eq!(parsed.xiaomi_accounts[0].service_token, "session-token");
@@ -489,6 +553,62 @@ mod tests {
         assert_eq!(lamp.token, "0123456789abcdef0123456789abcdef");
         assert_eq!(lamp.last_brightness, Some(73));
         assert!(!text.contains("root_key_path"));
+    }
+
+    #[test]
+    fn skips_unreadable_devices_and_preserves_them_when_saving() {
+        let mut config = AppConfig::default();
+        config.devices.push(DeviceEntry {
+            id: Uuid::new_v4().to_string(),
+            name: "TV".into(),
+            settings: DeviceSettings::Tv(TvConfig::default()),
+        });
+        let mut document: toml::Value = toml::from_str(&serialize(&config).unwrap()).unwrap();
+        let devices = document["devices"].as_array_mut().unwrap();
+        let unsupported: toml::Value = toml::from_str(
+            r#"
+name = "Future device"
+[settings]
+type = "future_device"
+[settings.connection]
+token = "sample-token"
+"#,
+        )
+        .unwrap();
+        let malformed: toml::Value = toml::from_str(
+            r#"
+name = "Invalid TV"
+[settings]
+type = "tv"
+tv_ip = 123
+"#,
+        )
+        .unwrap();
+        devices.insert(0, unsupported.clone());
+        devices.push(malformed.clone());
+
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("frog.toml");
+        fs::write(&path, toml::to_string(&document).unwrap()).unwrap();
+        let parsed = read_file(&path).unwrap();
+        assert_eq!(parsed.devices.len(), 1);
+        assert_eq!(parsed.devices[0].name, "TV");
+        assert_eq!(parsed.skipped_devices.len(), 2);
+        let notice = parsed.skipped_devices[0].notice();
+        assert!(notice.contains("Future device (future_device)"));
+        assert!(!notice.contains("sample-token"));
+
+        update_file(&path, |config| {
+            config.devices[0].name = "Renamed TV".into();
+            Ok(())
+        })
+        .unwrap();
+        let saved: toml::Value = toml::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        let devices = saved["devices"].as_array().unwrap();
+        assert_eq!(devices[0], unsupported);
+        assert_eq!(devices[1]["name"].as_str(), Some("Renamed TV"));
+        assert_eq!(devices[2], malformed);
+        assert_eq!(read_file(&path).unwrap().skipped_devices.len(), 2);
     }
 
     #[test]
@@ -539,6 +659,7 @@ token = "0123456789abcdef0123456789abcdef"
                     settings: DeviceSettings::Tv(TvConfig::default()),
                 },
             ],
+            skipped_devices: Vec::new(),
         };
         assert!(parse(&toml::to_string_pretty(&config).unwrap()).is_err());
     }

@@ -9,7 +9,7 @@ mod updates;
 mod widget;
 
 use devices::bedside_lamp;
-use devices::{computer, computer_peer, gate, gate_media, polaris_kettle, tv};
+use devices::{computer, computer_peer, gate, gate_media, pixel, polaris_kettle, tv};
 
 fn app_context() -> tauri::Context<tauri::Wry> {
     tauri::generate_context!()
@@ -54,6 +54,15 @@ pub fn run() {
         autostart::set_receiver_at_boot,
         updates::download_app_update,
         config::list_devices,
+        config::device_config_notices,
+        pixel::add_pixel,
+        pixel::update_pixel,
+        pixel::pixel_status,
+        pixel::pixel_inbox,
+        pixel::pixel_send_sms,
+        pixel::pixel_arm,
+        pixel::pixel_audio,
+        pixel::pixel_end,
         computer::get_computer,
         computer::save_computer,
         computer::check_computer,

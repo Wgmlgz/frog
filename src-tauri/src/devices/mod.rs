@@ -5,3 +5,4 @@ pub(crate) mod gate_media;
 pub(crate) mod polaris_kettle;
 pub(crate) mod computer;
 pub(crate) mod computer_peer;
+pub(crate) mod pixel;

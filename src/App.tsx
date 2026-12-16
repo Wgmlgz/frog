@@ -8,13 +8,14 @@ import { arrayMove } from '@dnd-kit/sortable'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { exit, onBackButtonPress, type OnBackButtonPressPayload } from '@tauri-apps/api/app'
 import { invoke, isTauri } from '@tauri-apps/api/core'
-import { ArrowLeft, ChevronRight, ClipboardCopy, ClipboardPaste, Coffee, House, LayoutGrid, Lightbulb, Monitor, Settings, Tv2, UserRound } from 'lucide-react'
+import { ArrowLeft, ChevronRight, ClipboardCopy, ClipboardPaste, Coffee, House, LayoutGrid, Lightbulb, Monitor, Settings, Tv2, UserRound, Smartphone } from 'lucide-react'
 import GateIcon from './devices/gate/GateIcon'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import BedsideLampPanel from './devices/bedside-lamp/BedsideLampPanel'
 import TvPanel from './devices/tv/TvPanel'
 import ComputerPanel from './devices/computer/ComputerPanel'
+import PixelPanel from './devices/pixel/PixelPanel'
 import ComputerApiSettings from './devices/computer/ComputerApiSettings'
 import PolarisKettlePanel from './devices/polaris-kettle/PolarisKettlePanel'
 import PolarisKettleMonitor from './devices/polaris-kettle/PolarisKettleMonitor'
@@ -73,6 +74,10 @@ export default function App() {
   const heading = useRef<HTMLHeadingElement>(null)
   const devicesKey = ['devices'] as const
   const devices = useQuery({ queryKey: devicesKey, queryFn: () => invoke<Device[]>('list_devices') })
+  const configNotices = useQuery({
+    queryKey: ['device-config-notices'],
+    queryFn: () => invoke<string[]>('device_config_notices'),
+  })
   const refresh = () => void queryClient.invalidateQueries({ queryKey: devicesKey })
   const reorder = useMutation({
     mutationFn: ({ deviceId, targetId }: { deviceId: string; targetId: string }) =>
@@ -189,7 +194,7 @@ export default function App() {
       <header className={`mb-3 flex min-h-17 min-w-0 items-center gap-3 desktop:col-start-2 desktop:row-start-1 desktop:mt-6 desktop:mb-4 ${workspaceWidth}`}>
         {(selected || adding || accountPage) && <Button variant="outline" size="icon-lg" aria-label="Go back" onClick={back}><ArrowLeft /></Button>}
         {(selected || accountPage || addingGate) && <div className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-secondary">
-          {selected?.type === 'gate' || accountPage === 'intelpark' || addingGate ? <GateIcon size={22} /> : accountPage === 'xiaomi' ? <UserRound size={22} /> : selected?.type === 'tv' ? <Tv2 size={22} /> : selected?.type === 'computer' ? <Monitor size={22} /> : selected?.type === 'polaris_kettle' ? <Coffee size={22} /> : <Lightbulb size={22} />}
+          {selected?.type === 'gate' || accountPage === 'intelpark' || addingGate ? <GateIcon size={22} /> : accountPage === 'xiaomi' ? <UserRound size={22} /> : selected?.type === 'tv' ? <Tv2 size={22} /> : selected?.type === 'computer' ? <Monitor size={22} /> : selected?.type === 'pixel' ? <Smartphone size={22} /> : selected?.type === 'polaris_kettle' ? <Coffee size={22} /> : <Lightbulb size={22} />}
         </div>}
         <div className="min-w-0 flex-1">
           {!detail && <p className="text-[11px] font-bold uppercase tracking-[.22em] text-muted-foreground desktop:hidden">Frog</p>}
@@ -200,9 +205,18 @@ export default function App() {
 
       <main className={`@container order-2 min-w-0 desktop:col-start-2 desktop:row-start-2 desktop:pb-8 ${workspaceWidth}`} aria-labelledby="page-title">
       <div className={wide ? undefined : 'desktop:max-w-2xl'}>
+      {!detail && page !== 'settings' && !!configNotices.data?.length && <details className="mb-4 rounded-lg border bg-card px-4 py-3 text-sm">
+        <summary className="cursor-pointer font-medium">
+          Skipped {configNotices.data.length} device {configNotices.data.length === 1 ? 'entry' : 'entries'} in Frog config
+        </summary>
+        <ul className="mt-2 list-disc space-y-1 ps-5 text-muted-foreground">
+          {configNotices.data.map((notice, index) => <li key={index}>{notice}</li>)}
+        </ul>
+      </details>}
       {accountPage === 'intelpark' ? <IntelparkAccount /> : accountPage === 'xiaomi' ? <XiaomiAccounts /> : selected ? <>
         {selected.type === 'tv' ? <TvPanel key={selected.id} deviceId={selected.id} onUpdated={refresh} onRemove={removeSelected} isRemoving={remove.isPending} />
           : selected.type === 'computer' ? <ComputerPanel key={selected.id} device={selected} onUpdated={refresh} onRemove={removeSelected} isRemoving={remove.isPending} />
+          : selected.type === 'pixel' ? <PixelPanel key={selected.id} device={selected} onUpdated={refresh} onRemove={removeSelected} isRemoving={remove.isPending} />
           : selected.type === 'gate' ? <GatePanel key={selected.id} device={selected} onRemove={removeSelected} isRemoving={remove.isPending} onAccount={openAccount} />
           : selected.type === 'polaris_kettle' ? <PolarisKettlePanel key={selected.id} device={selected}
             onUpdated={changes => {

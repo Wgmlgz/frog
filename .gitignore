@@ -27,3 +27,4 @@ tauri-plugin-tv-python/android/src/main/python/
 /.signing/
 .DS_Store
 *.log
+/pixel-calls/__pycache__

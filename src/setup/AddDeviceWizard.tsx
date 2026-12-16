@@ -6,8 +6,9 @@ import { Textarea } from '@/components/ui/textarea'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { invoke } from '@tauri-apps/api/core'
-import { ChevronRight, Coffee, Lightbulb, Monitor, RefreshCw, Search, Tv2 } from 'lucide-react'
+import { ChevronRight, Coffee, Lightbulb, Monitor, RefreshCw, Search, Smartphone, Tv2 } from 'lucide-react'
 import ComputerSettings from '../devices/computer/ComputerSettings'
+import PixelSetup from '../devices/pixel/PixelSetup'
 import GateIcon from '../devices/gate/GateIcon'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -22,6 +23,7 @@ const candidateIcons = { tv: Tv2, xiaomi_miio: Lightbulb, polaris_kettle: Coffee
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
 
 export default function AddDeviceWizard({ onDone, onCancel, onAddGate }: { onDone: (device: Device) => void; onCancel: () => void; onAddGate: () => void }) {
+  const [addingPixel, setAddingPixel] = useState(false)
   const [addingComputer, setAddingComputer] = useState(false)
   const [selected, setSelected] = useState<Candidate | null>(null)
   const [name, setName] = useState('')
@@ -82,6 +84,7 @@ export default function AddDeviceWizard({ onDone, onCancel, onAddGate }: { onDon
   const cloudMatch = cloudStep?.status === 'ready' ? cloudStep.devices.find(device => device.did === String(selected?.device_id)) : null
   const SelectedIcon = selected ? candidateIcons[selected.kind] : null
 
+  if (addingPixel) return <PixelSetup onSaved={onDone} onCancel={() => setAddingPixel(false)} />
   if (addingComputer) return <ComputerSettings onSaved={onDone} onCancel={() => setAddingComputer(false)} />
 
   return <div className="space-y-4">
@@ -91,6 +94,9 @@ export default function AddDeviceWizard({ onDone, onCancel, onAddGate }: { onDon
       </Button>
       <Button variant="outline" className="h-auto bg-card flex w-full items-center justify-start gap-3 p-5 text-left font-semibold" onClick={() => setAddingComputer(true)}>
         <Monitor size={21} />Computer<ChevronRight size={18} className="ml-auto" />
+      </Button>
+      <Button variant="outline" className="h-auto bg-card flex w-full items-center justify-start gap-3 p-5 text-left font-semibold" onClick={() => setAddingPixel(true)}>
+        <Smartphone size={21} />Pixel Call Server<ChevronRight size={18} className="ml-auto" />
       </Button>
       {!!accounts.data?.length && <Card className="gap-0 space-y-3 p-5">
         <div><h2 className="font-semibold">Saved Xiaomi account</h2>
