@@ -70,13 +70,6 @@ jobs:
         if: inputs.version == ''
         run: npm run tauri:build
 
-      - uses: actions/upload-artifact@v4
-        if: inputs.version == ''
-        with:
-          name: frog-${{ matrix.name }}
-          path: src-tauri/target/release/bundle/**
-          if-no-files-found: error
-
       - name: Build versioned release installer
         if: inputs.version != ''
         shell: bash
@@ -96,6 +89,44 @@ jobs:
           fi
           mkdir release-assets
           cp "${installers[0]}" "release-assets/frog-$PLATFORM.$EXTENSION"
+
+      - name: Verify the macOS app inside the DMG
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          shopt -s nullglob
+          if [[ -n "$RELEASE_VERSION" ]]; then
+            installers=(release-assets/*.dmg)
+          else
+            installers=(src-tauri/target/release/bundle/dmg/*.dmg)
+          fi
+          if [[ ${#installers[@]} != 1 ]]; then
+            echo "Expected exactly one Frog DMG to verify."
+            exit 1
+          fi
+
+          mount_dir="$(mktemp -d "$RUNNER_TEMP/frog-dmg.XXXXXX")"
+          mounted=false
+          cleanup() {
+            if [[ "$mounted" == true ]]; then
+              hdiutil detach "$mount_dir"
+            fi
+            rmdir "$mount_dir"
+          }
+          trap cleanup EXIT
+          hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount_dir" "${installers[0]}"
+          mounted=true
+          codesign --verify --deep --strict --verbose=2 "$mount_dir/Frog.app"
+          /usr/libexec/PlistBuddy -c 'Print :NSLocalNetworkUsageDescription' "$mount_dir/Frog.app/Contents/Info.plist"
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.version == ''
+        with:
+          name: frog-${{ matrix.name }}
+          path: src-tauri/target/release/bundle/**
+          if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
         if: inputs.version != ''
