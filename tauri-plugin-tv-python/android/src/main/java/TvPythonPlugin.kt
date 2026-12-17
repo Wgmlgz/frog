@@ -45,6 +45,18 @@ class FrogUpdateFileProvider : FileProvider()
 
 @TauriPlugin
 class TvPythonPlugin(private val activity: Activity) : Plugin(activity) {
+    @Command
+    fun openPixelHostSettings(invoke: Invoke) {
+        activity.runOnUiThread {
+            try {
+                activity.startActivity(Intent(activity, PixelHostSettingsActivity::class.java))
+                invoke.resolve()
+            } catch (error: Exception) {
+                invoke.reject(error.message ?: "Could not open Pixel Call Server settings")
+            }
+        }
+    }
+
     private val worker = Executors.newSingleThreadExecutor()
     private val multicastLock by lazy {
         val wifi = activity.applicationContext.getSystemService(WifiManager::class.java)

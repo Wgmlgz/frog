@@ -12,6 +12,17 @@ mod widget;
 use devices::{gate, gate_media, polaris_kettle, tv};
 use tauri::Manager;
 
+#[tauri::command]
+fn open_pixel_host_settings(_app: tauri::AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        use tauri_plugin_tv_python::TvPythonExt;
+        _app.tv_python().open_pixel_host_settings().map_err(|error| error.to_string())
+    }
+    #[cfg(not(target_os = "android"))]
+    Err("Pixel hosting requires Android".into())
+}
+
 fn app_context() -> tauri::Context<tauri::Wry> {
     tauri::generate_context!()
 }
@@ -52,6 +63,7 @@ pub fn run() {
     let builder = builder.invoke_handler(tauri::generate_handler![
         frog_api::operations::frog_operation,
         frog_api::server::device_control_path,
+        open_pixel_host_settings,
         frog_api::server::copy_api_token,
         config::export_config_to_clipboard,
         config::import_config_from_clipboard,

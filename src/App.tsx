@@ -8,7 +8,7 @@ import { Card } from '@/components/ui/card'
 import { arrayMove } from '@dnd-kit/sortable'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { exit, onBackButtonPress, type OnBackButtonPressPayload } from '@tauri-apps/api/app'
-import { isTauri } from '@tauri-apps/api/core'
+import { invoke as nativeInvoke, isTauri } from '@tauri-apps/api/core'
 import { invoke, setSetupExecutor } from '@/lib/frog-api'
 import { DefaultDeviceExecutor, SetupExecutor } from '@/components/FrogExecutor'
 import { listen } from '@tauri-apps/api/event'
@@ -272,6 +272,11 @@ export default function App() {
           <StartupSettings />
           <FrogApiSettings />
           <DefaultDeviceExecutor />
+          {isTauri() && /Android/i.test(navigator.userAgent) && <Button variant="outline"
+            className="h-auto bg-card flex w-full items-center justify-start gap-3 p-5 text-left text-sm font-semibold"
+            onClick={() => void nativeInvoke('open_pixel_host_settings').catch(error => toast.error(message(error)))}>
+            <Smartphone size={20} />Pixel Call Server<ChevronRight size={18} className="ml-auto" />
+          </Button>}
           <Button variant="outline" className="h-auto bg-card flex w-full items-center justify-start gap-3 p-5 text-left text-sm font-semibold" onClick={openAccount}>
             <GateIcon size={20} />Intelpark account<ChevronRight size={18} className="ml-auto" />
           </Button>

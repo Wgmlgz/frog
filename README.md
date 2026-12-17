@@ -159,7 +159,9 @@ npm run android:prepare
 npm run android:build:debug
 ```
 
-`android:prepare` generates the Tauri Android project and stages only the shared remote bridge and vendored `bscpylgtv` package for Chaquopy. Run it once after cloning; the build scripts refresh the staged Python files each time. The installable ARM64 debug APK is written to `src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk`. `npm run android:build:apk` builds a release APK, and `npm run android:build:aab` builds an Android App Bundle for ARM64 and x86_64.
+`android:prepare` generates the Tauri Android project and stages the shared remote bridge and vendored `bscpylgtv` package for Chaquopy. Run it once after cloning. The build scripts refresh the staged Python files each time. The installable ARM64 debug APK is written to `src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk`. `npm run android:build:apk` builds a release APK, and `npm run android:build:aab` builds an Android App Bundle for ARM64 and x86_64.
+
+The phone APK bundles the optional [Pixel Call Server](pixel-calls/README.md#add-the-pixel-to-frog). Building its audio helper requires Android SDK Platform 36 and Build Tools 36.0.0.
 
 For local release builds, put the four Android signing values listed above in the project root's `.env` file. The build script reads that file and generates the keystore and Gradle signing configuration under `src-tauri/gen/android/`. Git ignores both locations. See [Tauri's Android signing guide](https://v2.tauri.app/distribute/sign/android/) for keystore creation and distribution steps.
 

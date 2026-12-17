@@ -54,7 +54,7 @@ final class CallControl {
             return;
         }
         new ProcessBuilder("am", "broadcast", "-n",
-                "dev.pixelcall.screening/.StopReceiver").start();
+                ShellRuntime.dialerComponent("StopReceiver")).start();
     }
 
     void restore() {

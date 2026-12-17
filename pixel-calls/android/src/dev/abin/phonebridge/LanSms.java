@@ -8,7 +8,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
 final class LanSms {
-    private static final String PROVIDER = "content://dev.pixelcall.screening.sms";
+    private static final String PROVIDER = "content://" + ShellRuntime.DIALER_PACKAGE + ".sms";
 
     JSONArray inbox() throws Exception {
         return request("inbox", null).getJSONArray("messages");

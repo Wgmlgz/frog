@@ -12,7 +12,9 @@ import re
 import secrets
 import shlex
 import subprocess
+import tempfile
 import time
+import zipfile
 
 from client import lan_address
 
@@ -21,6 +23,8 @@ ADB = ROOT.parent / "pixel-unlock" / "bin" / "adb"
 REMOTE = "/data/local/tmp/frog-pixel"
 PORT = 8787
 MAIN = "dev.abin.phonebridge.Main"
+FROG = "com.wgmlgz.frog"
+LEGACY_DIALER = "dev.pixelcall.screening"
 
 
 def run(*args, capture=True):
@@ -63,6 +67,31 @@ def verify(address, token):
             time.sleep(0.25)
 
 
+def push_helper(target, dialer, user):
+    if dialer == LEGACY_DIALER:
+        helper = ROOT / "android" / "helper.jar"
+        if not helper.is_file():
+            raise RuntimeError("Build the legacy Pixel helper with android/build.sh first.")
+        run(*target, "push", str(helper), f"{REMOTE}/incoming/helper.jar")
+        return
+
+    packages = run(*target, "shell", "-n", "pm", "path", "--user", user, FROG)
+    base = next((line.removeprefix("package:") for line in packages.splitlines()
+                 if line.startswith("package:") and line.endswith("/base.apk")), None)
+    if base is None:
+        raise RuntimeError("Install Frog on the Pixel before provisioning.")
+    with tempfile.TemporaryDirectory() as work:
+        apk = Path(work) / "frog.apk"
+        helper = Path(work) / "helper.jar"
+        run(*target, "pull", base, str(apk))
+        with zipfile.ZipFile(apk) as archive:
+            try:
+                helper.write_bytes(archive.read("assets/pixel/helper.jar"))
+            except KeyError:
+                raise RuntimeError("Update Frog to a build with Pixel Call Server hosting.") from None
+        run(*target, "push", str(helper), f"{REMOTE}/incoming/helper.jar")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serial", help="authorized ADB serial or Wireless debugging address")
@@ -75,22 +104,19 @@ def main():
     if not re.fullmatch(r"[a-zA-Z0-9._-]+", hardware):
         raise RuntimeError("The Pixel did not report a valid hardware serial.")
     dialer = run(*target, "shell", "-n", "cmd", "telecom", "get-default-dialer")
-    if dialer != "dev.pixelcall.screening":
-        raise RuntimeError("Install Pixel Call Server as the default Phone app before provisioning.")
+    if dialer not in (FROG, LEGACY_DIALER):
+        raise RuntimeError("Enable Pixel Call Server in Frog settings and choose Frog as the default Phone app.")
     user = run(*target, "shell", "-n", "am", "get-current-user")
     for permission in ("READ_SMS", "SEND_SMS"):
         run(*target, "shell", "-n", "pm", "grant", "--user", user,
-            "dev.pixelcall.screening", "android.permission." + permission)
+            dialer, "android.permission." + permission)
     directory = Path.home() / ".config" / "frog" / "pixel" / hardware
     token = load_token(directory)
-    helper = ROOT / "android" / "helper.jar"
-    if not helper.is_file():
-        raise RuntimeError("Build the Pixel helper with android/build.sh first.")
 
     # Stage all files before replacing the running process.
     run(*target, "shell", "-n", f"umask 077; mkdir -p {REMOTE}/incoming; chmod 700 {REMOTE} {REMOTE}/incoming")
-    for path in (helper, directory / "token"):
-        run(*target, "push", str(path), f"{REMOTE}/incoming/{path.name}")
+    push_helper(target, dialer, user)
+    run(*target, "push", str(directory / "token"), f"{REMOTE}/incoming/token")
     launch = (
         f"set -e; cd {REMOTE}; umask 077; "
         "if test -f server.pid; then "
@@ -99,7 +125,8 @@ def main():
         f"if tr '\\000' ' ' </proc/\"$pid\"/cmdline 2>/dev/null | grep -Fq {shlex.quote(MAIN + ' lan ' + REMOTE)}; then "
         "kill \"$pid\"; for retry in 1 2 3 4 5; do kill -0 \"$pid\" 2>/dev/null || break; sleep .2; done; fi; fi; "
         "chmod 600 incoming/helper.jar incoming/token; mv incoming/helper.jar incoming/token .; "
-        f"CLASSPATH={REMOTE}/helper.jar toybox nohup app_process / {MAIN} lan {REMOTE} "
+        f"FROG_PIXEL_DIALER={dialer} CLASSPATH={REMOTE}/helper.jar "
+        f"toybox nohup app_process / {MAIN} lan {REMOTE} "
         "</dev/null >server.log 2>&1 & echo $! >server.pid"
     )
     run(*target, "shell", "-n", launch)

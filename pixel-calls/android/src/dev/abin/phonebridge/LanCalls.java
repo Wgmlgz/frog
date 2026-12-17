@@ -16,7 +16,6 @@ import java.util.concurrent.TimeUnit;
 
 /** One authenticated audio controller, with call state visible to every client. */
 final class LanCalls {
-    private static final String APP = "dev.pixelcall.screening";
     private static final byte[] SILENCE = new byte[Protocol.FRAME_BYTES];
     private static final int BUFFER_FRAMES = 75;
     private Call active;
@@ -90,7 +89,7 @@ final class LanCalls {
             }
             channel.sendText(Protocol.ANSWER, "");
             dialer = launch("am", "instrument", "-w", "-r", "--no-hidden-api-checks",
-                    "-e", "wait", "120", APP + "/.ScreeningRun");
+                    "-e", "wait", "120", ShellRuntime.dialerComponent("ScreeningRun"));
             await(dialer, "bridge=ready");
             Thread sender = new Thread(() -> sendAudio(call, channel, socket), "frog-call-uplink");
             sender.setDaemon(true);
@@ -119,7 +118,7 @@ final class LanCalls {
             call.closing = true;
             if (dialer != null && dialer.isAlive()) {
                 try {
-                    Process stop = launch("am", "broadcast", "-n", APP + "/.StopReceiver");
+                    Process stop = launch("am", "broadcast", "-n", ShellRuntime.dialerComponent("StopReceiver"));
                     stop.waitFor(3, TimeUnit.SECONDS);
                     if (!dialer.waitFor(5, TimeUnit.SECONDS)) {
                         dialer.destroy();

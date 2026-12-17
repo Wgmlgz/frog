@@ -20,6 +20,12 @@ import java.lang.reflect.Field;
  */
 final class ShellRuntime {
     static final String PACKAGE_NAME = "com.android.shell";
+    static final String DIALER_PACKAGE = System.getenv("FROG_PIXEL_DIALER") == null
+            ? "dev.pixelcall.screening" : System.getenv("FROG_PIXEL_DIALER");
+
+    static String dialerComponent(String name) {
+        return DIALER_PACKAGE + "/dev.pixelcall.screening." + name;
+    }
 
     private static Context context;
 

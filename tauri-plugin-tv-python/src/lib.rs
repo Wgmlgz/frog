@@ -43,6 +43,10 @@ impl<R: Runtime> Drop for MulticastGuard<'_, R> {
 }
 
 impl<R: Runtime> TvPython<R> {
+    pub fn open_pixel_host_settings(&self) -> Result<(), tauri::plugin::mobile::PluginInvokeError> {
+        self.0.run_mobile_plugin("openPixelHostSettings", ())
+    }
+
     pub fn battery_status(&self) -> Result<Option<BatteryStatus>, tauri::plugin::mobile::PluginInvokeError> {
         let response: BatteryResponse = self.0.run_mobile_plugin("batteryStatus", ())?;
         Ok(response.battery)

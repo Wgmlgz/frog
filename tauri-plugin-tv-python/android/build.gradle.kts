@@ -26,6 +26,31 @@ android {
     }
 }
 
+abstract class BuildPixelHelper : Exec() {
+    @get:OutputDirectory
+    abstract val assets: DirectoryProperty
+}
+
+val pixelBridge = layout.projectDirectory.dir("../../pixel-calls/android")
+val androidSdk = androidComponents.sdkComponents.sdkDirectory
+val buildPixelHelper = tasks.register<BuildPixelHelper>("buildPixelHelper") {
+    assets.set(layout.buildDirectory.dir("generated/pixel-assets"))
+    val script = pixelBridge.file("build.sh")
+    val helper = assets.file("pixel/helper.jar")
+    inputs.file(script)
+    inputs.dir(pixelBridge.dir("src"))
+    inputs.file(androidSdk.map { it.file("platforms/android-36/android.jar") })
+    environment("JAVA_HOME", System.getProperty("java.home"))
+    environment("ANDROID_HOME", androidSdk.get().asFile)
+    environment("ANDROID_PLATFORM", "android-36")
+    environment("ANDROID_BUILD_TOOLS", "36.0.0")
+    commandLine("bash", script.asFile, helper.get().asFile)
+}
+androidComponents.onVariants { variant ->
+    variant.sources.java?.addStaticSourceDirectory(pixelBridge.dir("screening/src").asFile.absolutePath)
+    variant.sources.assets?.addGeneratedSourceDirectory(buildPixelHelper, BuildPixelHelper::assets)
+}
+
 chaquopy {
     defaultConfig {
         version = "3.12"

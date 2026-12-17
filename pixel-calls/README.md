@@ -66,10 +66,11 @@ Run `pixel-calls/android/build.sh` and `bash pixel-calls/android/screening/build
 
 ## Add the Pixel to Frog
 
-Install Pixel Call Server as the default Android Phone app and provision the local HTTP service once from an authorized ADB computer. The helper uses Android shell access for carrier call audio. The SMS provider runs as the installed app with only its SMS permissions and accepts requests from the shell.
+Install the same Frog APK you use on controller phones. On the host Pixel, open **Frog → Settings → Pixel Call Server → Enable Pixel Call Server** and select Frog as the default Phone app. Hosting requires a compatible phone running Android 15 or later. Controller phones can skip this setup.
+
+From an authorized ADB computer, provision the local HTTP service. The script extracts the audio helper from the installed Frog APK and starts it under Android shell permissions. The SMS provider runs inside Frog and accepts requests from the shell.
 
 ```sh
-python3 pixel-calls/verified/bridge.py --serial ADB_SERIAL --install-dialer
 python3 pixel-calls/provision.py --serial ADB_SERIAL --address PIXEL_LAN_IP
 ```
 
@@ -77,4 +78,4 @@ On each controller, open **Devices → Add device → Pixel Call Server** and pa
 
 Frog connects straight to the Pixel on TCP port 8787. Multiple controllers can check battery and call status and read the SMS inbox at the same time. One controller can arm a call and exchange audio. The lease expires if the client stops communicating. Frog refreshes the 50 newest incoming SMS for Android's default SMS SIM while the SMS tab is open. An SMS reported as submitted has been handed to Android. Carrier delivery requires a separate confirmation.
 
-The service needs no ADB connection while it is running. After the Pixel reboots or the shell service stops, rerun provisioning to restart it. Reprovisioning with the same credential directory keeps the same token. Set a DHCP reservation if the Pixel needs a stable address. The Python client in `client.py` can also read status or stream a call using the same connection file.
+The service needs no ADB connection while it is running. Rerun provisioning after the Pixel reboots, when updating Frog on the host, or if the shell service stops. Reprovisioning from the same credential directory keeps the same token. After checking that the new service is reachable, you can uninstall the old standalone Pixel Call Server. Starting a call session can restart Frog on the host because Android restarts the instrumented package. The Python client in `client.py` can read status or stream a call using the same connection file.
