@@ -9,8 +9,8 @@ mod updates;
 #[cfg(target_os = "android")]
 mod widget;
 
-use devices::bedside_lamp;
-use devices::{frog, gate, gate_media, pixel, polaris_kettle, tv};
+use devices::{gate, gate_media, polaris_kettle, tv};
+use tauri::Manager;
 
 fn app_context() -> tauri::Context<tauri::Wry> {
     tauri::generate_context!()
@@ -26,7 +26,7 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
-        .manage(gate_media::Media::default())
+        .manage(std::sync::Arc::new(gate_media::Media::default()))
         .manage(frog_api::ApiState::default())
         .setup(|app| {
             tauri::async_runtime::spawn(frog_api::start(app.handle().clone()));
@@ -36,7 +36,8 @@ pub fn run() {
         .register_asynchronous_uri_scheme_protocol("gate-media", |context, request, responder| {
             let app = context.app_handle().clone();
             tauri::async_runtime::spawn(async move {
-                responder.respond(gate_media::serve(&app, request).await);
+                let media = app.state::<std::sync::Arc<gate_media::Media>>();
+                responder.respond(gate_media::serve(media.inner(), request).await);
             });
         });
     #[cfg(not(target_os = "android"))]
@@ -49,72 +50,23 @@ pub fn run() {
     let builder = builder.plugin(autostart_plugin());
     let builder = builder.manage(setup::SetupState::default());
     let builder = builder.invoke_handler(tauri::generate_handler![
-        updates::check_app_update,
-        autostart::startup_settings,
-        autostart::set_open_at_login,
-        autostart::set_receiver_at_boot,
-        updates::download_app_update,
-        config::list_devices,
-        config::device_config_notices,
-        pixel::add_pixel,
-        pixel::update_pixel,
-        pixel::pixel_status,
-        pixel::pixel_inbox,
-        pixel::pixel_send_sms,
-        pixel::pixel_arm,
-        pixel::pixel_audio,
-        pixel::pixel_end,
-        frog::get_frog_settings,
-        frog::save_frog,
-        frog::frog_peer_state,
-        frog::frog_peer_power,
-        frog_api::server::api_status,
+        frog_api::operations::frog_operation,
+        frog_api::server::device_control_path,
         frog_api::server::copy_api_token,
-        frog_api::server::rotate_api_token,
-        config::reorder_device,
-        gate::intelpark,
-        config::list_xiaomi_accounts,
-        config::remove_xiaomi_account,
-        setup::check_xiaomi_account,
-        discovery::discover_devices,
-        discovery::probe_device,
-        polaris_kettle::add_polaris_kettle,
-        polaris_kettle::polaris_kettle,
-        polaris_kettle::set_kettle_quick_temperatures,
-        config::remove_device,
-        config::rename_device,
         config::export_config_to_clipboard,
         config::import_config_from_clipboard,
-        setup::finish_manual_lamp,
-        setup::begin_xiaomi_setup,
-        setup::submit_xiaomi_captcha,
-        setup::submit_xiaomi_email,
-        setup::finish_cloud_lamp,
-        setup::use_xiaomi_account,
-        setup::pair_new_tv,
-        setup::finish_new_tv,
-        setup::cancel_device_setup,
-        tv::get_config,
-        tv::save_config,
-        tv::get_state,
-        tv::set_volume,
-        tv::set_output,
-        tv::get_paired_devices,
-        tv::connect_headphones,
-        tv::remote_button,
-        bedside_lamp::get_lamp_config,
-        bedside_lamp::save_lamp_config,
-        bedside_lamp::get_lamp_state,
-        bedside_lamp::set_lamp_power,
-        bedside_lamp::set_lamp_brightness,
-        bedside_lamp::set_lamp_temperature,
-        bedside_lamp::set_lamp_rgb,
+        gate::copy_text,
+        gate::dial_phone,
     ]);
     builder
         .run(app_context())
         .expect("error while running Frog");
 }
 
+
+pub fn run_headless(path: std::path::PathBuf) -> Result<(), String> {
+    tauri::async_runtime::block_on(frog_api::server::run_headless(path))
+}
 
 #[cfg(target_os = "windows")]
 pub fn run_lan_receiver(path: std::path::PathBuf) {

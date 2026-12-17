@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from '@/lib/frog-api'
 import { toast } from 'sonner'
 import { HeatingHistory, type HeatingProgress, type HeatingReading } from './heating-history'
 import { TemperatureHistory } from './temperature-history'

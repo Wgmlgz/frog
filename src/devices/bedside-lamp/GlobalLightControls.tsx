@@ -1,7 +1,7 @@
 import LampControlsCard from './LampControlsCard'
 import { activeLampRgb, confirmedLampState, type LampCommand, type LampState } from './lampState'
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query'
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from '@/lib/frog-api'
 import { useState } from 'react'
 import { toast } from 'sonner'
 

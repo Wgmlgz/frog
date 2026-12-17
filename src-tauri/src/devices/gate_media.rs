@@ -4,10 +4,7 @@ use std::{
     sync::{Mutex, OnceLock},
     time::{Duration, Instant},
 };
-use tauri::{
-    http::{header, Method, Request, Response, StatusCode},
-    AppHandle, Manager,
-};
+use tauri::http::{header, Method, Request, Response, StatusCode};
 use uuid::Uuid;
 
 const TTL: Duration = Duration::from_secs(15 * 60);
@@ -231,8 +228,7 @@ fn media_type(headers: &header::HeaderMap) -> &str {
         .unwrap_or_default()
 }
 
-pub(crate) async fn serve(app: &AppHandle, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
-    let media = app.state::<Media>();
+pub(crate) async fn serve(media: &Media, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
     let error = |status| response(status, "text/plain", Vec::new());
     if request.method() == Method::OPTIONS {
         return error(StatusCode::NO_CONTENT);

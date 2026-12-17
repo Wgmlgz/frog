@@ -20,7 +20,7 @@ tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 semver = "1"
-tokio = { version = "1", features = ["macros", "net", "process", "sync", "time"] }
+tokio = { version = "1", features = ["io-util", "macros", "net", "process", "sync", "time"] }
 toml = "0.8"
 aes = "0.8"
 cbc = "0.1"
@@ -40,8 +40,12 @@ zeroize = "1"
 russh = { version = "0.63.3", default-features = false, features = ["ring", "flate2", "rsa"] }
 anyhow = "1"
 http-body-util = "0.1"
-hyper = { version = "1", features = ["server", "http1"] }
+hyper = { version = "1", features = ["client", "server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
+futures = "0.3"
+tokio-util = { version = "0.7", features = ["compat"] }
+libp2p = { version = "0.56", features = ["dns", "ed25519", "macros", "noise", "relay", "tcp", "tokio", "websocket", "yamux"] }
+libp2p-stream = "0.4.0-alpha"
 subtle = "2"
 mdns-sd = "0.22.1"
 curve25519-dalek = "4.1.3"

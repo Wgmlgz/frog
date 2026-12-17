@@ -21,9 +21,22 @@ use uuid::Uuid;
 
 const VERSION: u32 = 1;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum DeviceExecutorMode {
+    #[default]
+    Always,
+    RelayOnly,
+    Never,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub(crate) struct AppConfig {
     version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) device_executor: Option<Uuid>,
+    #[serde(default)]
+    pub(crate) device_executor_mode: DeviceExecutorMode,
     #[serde(default)]
     pub(crate) xiaomi_accounts: Vec<SavedXiaomiAccount>,
     #[serde(default)]
@@ -66,6 +79,8 @@ impl Default for AppConfig {
     fn default() -> Self {
         Self {
             version: VERSION,
+            device_executor: None,
+            device_executor_mode: DeviceExecutorMode::default(),
             xiaomi_accounts: Vec::new(),
             intelpark: None,
             devices: Vec::new(),
@@ -180,13 +195,24 @@ pub(crate) fn parse(source: &str) -> Result<AppConfig, String> {
     let mut config: AppConfig = toml::Value::Table(document)
         .try_into()
         .map_err(|e| format!("Invalid Frog config: {e}"))?;
+    let mut previous_executors = std::collections::HashSet::new();
     for (position, entry) in devices.into_iter().enumerate() {
         let mut updated = entry.clone();
         migrate_computer_entry(&mut updated);
-        match updated.try_into() {
-            Ok(device) => config.devices.push(device),
+        match updated.try_into::<DeviceEntry>() {
+            Ok(device) => {
+                if !matches!(device.settings, DeviceSettings::Frog(_)) {
+                    if let Some(id) = entry.get("executor").and_then(toml::Value::as_str).and_then(|id| Uuid::parse_str(id).ok()) {
+                        previous_executors.insert(id);
+                    }
+                }
+                config.devices.push(device);
+            }
             Err(_) => config.skipped_devices.push(SkippedDevice { position, entry }),
         }
+    }
+    if config.device_executor.is_none() && previous_executors.len() == 1 {
+        config.device_executor = previous_executors.into_iter().next();
     }
     validate(&config)?;
     Ok(config)
@@ -391,15 +417,6 @@ pub(crate) fn tv(app: &AppHandle, id: &str) -> Result<TvConfig, String> {
     }
 }
 
-pub(crate) fn lamp(app: &AppHandle, id: &str) -> Result<LampConfig, String> {
-    match &read(app)?.device(id)?.settings {
-        DeviceSettings::BedsideLamp(settings) | DeviceSettings::ColorBulb(settings) => {
-            Ok(settings.clone())
-        }
-        _ => Err("Selected device is not a bedside lamp".into()),
-    }
-}
-
 #[tauri::command]
 pub(crate) fn list_xiaomi_accounts(app: AppHandle) -> Result<Vec<XiaomiAccountView>, String> {
     Ok(read(&app)?
@@ -524,7 +541,7 @@ pub(crate) fn import_config_from_clipboard(app: AppHandle) -> Result<Vec<DeviceS
 
 pub(crate) fn refresh_after_replacement(app: &AppHandle) {
     refresh_widgets(app);
-    app.state::<crate::devices::gate_media::Media>().clear();
+    app.state::<std::sync::Arc<crate::devices::gate_media::Media>>().clear();
 }
 
 fn migrate(app: &AppHandle) -> Result<AppConfig, String> {
@@ -594,6 +611,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn migrates_existing_device_assignments_to_one_default() {
+        let executor = Uuid::new_v4();
+        let id = Uuid::new_v4();
+        let entry = format!(
+            r#"[[devices]]
+id = "{id}"
+name = "Lamp"
+executor = "{executor}"
+[devices.settings]
+type = "bedside_lamp"
+"#,
+        );
+        let config = parse(&format!("version = 1\n{entry}")).unwrap();
+        assert_eq!(config.device_executor, Some(executor));
+        let stored: toml::Value = serialize(&config).unwrap().parse().unwrap();
+        assert_eq!(stored["device_executor"].as_str().unwrap(), executor.to_string());
+        assert!(stored["devices"][0].get("executor").is_none());
+
+        let explicit = Uuid::new_v4();
+        let config = parse(&format!("version = 1\ndevice_executor = \"{explicit}\"\n{entry}")).unwrap();
+        assert_eq!(config.device_executor, Some(explicit));
+    }
+
+    #[test]
     fn computer_entries_migrate_to_frog_peers_without_old_credentials() {
         let config = parse(r#"
 version = 1
@@ -648,6 +689,8 @@ broadcast = "255.255.255.255"
         lamp.last_brightness = Some(73);
         let config = AppConfig {
             version: VERSION,
+            device_executor: None,
+            device_executor_mode: DeviceExecutorMode::default(),
             xiaomi_accounts: vec![SavedXiaomiAccount {
                 username: "user@example.com".into(),
                 user_id: "12345".into(),
@@ -777,6 +820,8 @@ token = "0123456789abcdef0123456789abcdef"
         let id = Uuid::new_v4().to_string();
         let config = AppConfig {
             version: VERSION,
+            device_executor: None,
+            device_executor_mode: DeviceExecutorMode::default(),
             xiaomi_accounts: Vec::new(),
             intelpark: None,
             devices: vec![

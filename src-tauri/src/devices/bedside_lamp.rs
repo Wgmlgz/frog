@@ -13,7 +13,6 @@ use std::{
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tauri::AppHandle;
 
 const MIIO_PORT: u16 = 54321;
 #[cfg(target_os = "windows")]
@@ -356,12 +355,12 @@ pub(crate) fn device_model(config: &LampConfig) -> Result<String, String> {
 }
 
 fn change(
-    app: AppHandle,
+    path: &Path,
     device_id: &str,
     method: &str,
     params: Value,
 ) -> Result<LampState, String> {
-    let config = config::lamp(&app, device_id)?;
+    let config = lamp(path, device_id)?;
     let result = send(&config, method, params)?;
     if !result
         .as_array()
@@ -372,10 +371,16 @@ fn change(
     read_state(&config)
 }
 
-#[tauri::command]
-pub(crate) fn get_lamp_config(app: AppHandle, device_id: String) -> Result<LampConfigView, String> {
-    let store = config::read(&app)?;
-    let device = store.device(&device_id)?;
+fn lamp(path: &Path, device_id: &str) -> Result<LampConfig, String> {
+    match &config::read_file(path)?.device(device_id)?.settings {
+        DeviceSettings::BedsideLamp(lamp) | DeviceSettings::ColorBulb(lamp) => Ok(lamp.clone()),
+        _ => Err("Selected device is not a lamp".into()),
+    }
+}
+
+pub(crate) fn read_config(path: &Path, device_id: &str) -> Result<LampConfigView, String> {
+    let store = config::read_file(path)?;
+    let device = store.device(device_id)?;
     match &device.settings {
         DeviceSettings::BedsideLamp(settings) => {
             Ok(LampConfigView::from_config(&device.name, settings, true))
@@ -387,14 +392,13 @@ pub(crate) fn get_lamp_config(app: AppHandle, device_id: String) -> Result<LampC
     }
 }
 
-#[tauri::command]
-pub(crate) fn save_lamp_config(
-    app: AppHandle,
-    device_id: String,
+pub(crate) fn write_config(
+    path: &Path,
+    device_id: &str,
     config: LampConfigInput,
 ) -> Result<LampConfigView, String> {
-    config::update(&app, |store| {
-        let device = store.device_mut(&device_id)?;
+    config::update_file(path, |store| {
+        let device = store.device_mut(device_id)?;
         let (stored, is_color) = match &mut device.settings {
             DeviceSettings::BedsideLamp(settings) => (settings, true),
             DeviceSettings::ColorBulb(settings) => (settings, true),
@@ -411,93 +415,29 @@ pub(crate) fn save_lamp_config(
     })
 }
 
-#[tauri::command]
-pub(crate) async fn get_lamp_state(app: AppHandle, device_id: String) -> Result<LampState, String> {
-    tauri::async_runtime::spawn_blocking(move || read_state(&config::lamp(&app, &device_id)?))
-        .await
-        .map_err(|e| e.to_string())?
+pub(crate) fn read_state_for_device(path: &Path, device: &str) -> Result<LampState, String> {
+    read_state(&lamp(path, device)?)
 }
 
-#[tauri::command]
-pub(crate) async fn set_lamp_power(
-    app: AppHandle,
-    device_id: String,
-    on: bool,
-) -> Result<LampState, String> {
-    let refresh_app = app.clone();
-    let state = tauri::async_runtime::spawn_blocking(move || {
-        set_power_preserving_brightness(&config::path(&app)?, &device_id, on)
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    #[cfg(target_os = "android")]
-    {
-        use tauri_plugin_tv_python::TvPythonExt;
-        let _ = refresh_app.tv_python().refresh_widgets();
-    }
-    #[cfg(not(target_os = "android"))]
-    let _ = refresh_app;
-    Ok(state)
-}
-
-#[tauri::command]
-pub(crate) async fn set_lamp_brightness(
-    app: AppHandle,
-    device_id: String,
-    brightness: u8,
-) -> Result<LampState, String> {
+pub(crate) fn set_brightness(path: &Path, device: &str, brightness: u8) -> Result<LampState, String> {
     if !(1..=100).contains(&brightness) {
         return Err("Brightness must be 1 to 100".into());
     }
-    tauri::async_runtime::spawn_blocking(move || {
-        change(app, &device_id, "set_bright", json!([brightness]))
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    change(path, device, "set_bright", json!([brightness]))
 }
 
-#[tauri::command]
-pub(crate) async fn set_lamp_temperature(
-    app: AppHandle,
-    device_id: String,
-    temperature: u16,
-) -> Result<LampState, String> {
+pub(crate) fn set_temperature(path: &Path, device: &str, temperature: u16) -> Result<LampState, String> {
     if !(1700..=6500).contains(&temperature) {
         return Err("Color temperature must be 1700 to 6500 K".into());
     }
-    tauri::async_runtime::spawn_blocking(move || {
-        change(
-            app,
-            &device_id,
-            "set_ct_abx",
-            json!([temperature, "smooth", 500]),
-        )
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    change(path, device, "set_ct_abx", json!([temperature, "smooth", 500]))
 }
 
-#[tauri::command]
-pub(crate) async fn set_lamp_rgb(
-    app: AppHandle,
-    device_id: String,
-    rgb: u32,
-) -> Result<LampState, String> {
+pub(crate) fn set_rgb(path: &Path, device: &str, rgb: u32) -> Result<LampState, String> {
     if rgb > 0xFFFFFF {
         return Err("Invalid RGB color".into());
     }
-    tauri::async_runtime::spawn_blocking(move || {
-        let store = config::read(&app)?;
-        if !matches!(
-            store.device(&device_id)?.settings,
-            DeviceSettings::BedsideLamp(_) | DeviceSettings::ColorBulb(_)
-        ) {
-            return Err("RGB is only available for color lamps".into());
-        }
-        change(app, &device_id, "set_rgb", json!([rgb]))
-    })
-    .await
-    .map_err(|e| e.to_string())?
+    change(path, device, "set_rgb", json!([rgb]))
 }
 
 #[cfg(all(test, target_os = "windows"))]

@@ -1,13 +1,16 @@
 import ConfirmAction from '@/components/ConfirmAction'
 import { AppUpdates } from '@/components/AppUpdates'
 import StartupSettings from '@/components/StartupSettings'
+import ControlPathIndicator from '@/components/ControlPathIndicator'
 import { useAppUpdates } from '@/lib/useAppUpdates'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { arrayMove } from '@dnd-kit/sortable'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { exit, onBackButtonPress, type OnBackButtonPressPayload } from '@tauri-apps/api/app'
-import { invoke, isTauri } from '@tauri-apps/api/core'
+import { isTauri } from '@tauri-apps/api/core'
+import { invoke, setSetupExecutor } from '@/lib/frog-api'
+import { DefaultDeviceExecutor, SetupExecutor } from '@/components/FrogExecutor'
 import { listen } from '@tauri-apps/api/event'
 import { ArrowLeft, ChevronRight, ClipboardCopy, ClipboardPaste, Coffee, House, LayoutGrid, Lightbulb, Monitor, Settings, Tv2, UserRound, Smartphone } from 'lucide-react'
 import GateIcon from './devices/gate/GateIcon'
@@ -47,10 +50,6 @@ function PageNavigation({ page, inDetail, onNavigate }: {
 }) {
   return <nav aria-label="Pages" data-detail={inDetail}
     className="order-1 mb-4 data-[detail=true]:hidden desktop:sticky desktop:top-0 desktop:col-start-1 desktop:row-span-2 desktop:row-start-1 desktop:mb-0 desktop:block desktop:h-screen desktop:overflow-y-auto desktop:border-e desktop:bg-card desktop:px-4 desktop:py-6 desktop:data-[detail=true]:block">
-    <div className="mb-7 hidden items-center gap-3 px-2.5 text-lg font-semibold desktop:flex">
-      <img src="/icon.svg" width="32" height="32" alt="" />
-      <span>Frog</span>
-    </div>
     <div className="grid min-h-11 grid-cols-3 gap-0.5 rounded-lg bg-muted p-[3px] desktop:grid-cols-1 desktop:gap-1 desktop:bg-transparent desktop:p-0">
       {pages.map(({ id, label, icon: Icon }) => <button key={id} type="button" data-active={page === id}
         aria-current={page === id ? inDetail ? 'true' : 'page' : undefined} onClick={() => onNavigate(id)}
@@ -71,6 +70,7 @@ export default function App() {
   const [adding, setAdding] = useState(false)
   const [addingGate, setAddingGate] = useState(false)
   const [accountPage, setAccountPage] = useState<'intelpark' | 'xiaomi' | null>(null)
+  const [workflowExecutor, setWorkflowExecutor] = useState<string | null>(null)
   const [page, setPage] = useState<Page>('main')
   const heading = useRef<HTMLHeadingElement>(null)
   const devicesKey = ['devices'] as const
@@ -191,6 +191,7 @@ export default function App() {
   const title = accountPage === 'intelpark' ? 'Intelpark' : accountPage === 'xiaomi' ? 'Xiaomi accounts'
     : addingGate ? 'Add gates' : selected ? selected.name : adding ? 'Add device' : pageTitle
   const wide = detail ? !!selected && !accountPage : page !== 'settings'
+  const intelparkPage = accountPage === 'intelpark' || addingGate || selected?.type === 'gate'
 
   return <div className="min-h-screen px-2.5 pt-[max(1rem,calc(env(safe-area-inset-top,0px)-20px))] pb-[calc(1rem+env(safe-area-inset-bottom,0px))] desktop:p-0">
     {devices.data?.filter(device => device.type === 'polaris_kettle').map(device =>
@@ -207,6 +208,11 @@ export default function App() {
           <h1 ref={heading} id="page-title" tabIndex={-1} className="truncate text-2xl font-semibold tracking-tight outline-none desktop:text-3xl/none">{title}</h1>
           {selected && !accountPage && <p className="font-mono truncate text-[11px] text-muted-foreground">{selected.address}</p>}
         </div>
+        {!intelparkPage && <ControlPathIndicator target={accountPage || adding
+          ? { type: 'workflow', executor: workflowExecutor }
+          : selected?.type === 'frog'
+            ? { type: 'frog_peer', device_id: selected.id }
+            : { type: 'device_controls' }} />}
       </header>
 
       <main className={`@container order-2 min-w-0 desktop:col-start-2 desktop:row-start-2 desktop:pb-8 ${workspaceWidth}`} aria-labelledby="page-title">
@@ -219,7 +225,13 @@ export default function App() {
           {configNotices.data.map((notice, index) => <li key={index}>{notice}</li>)}
         </ul>
       </details>}
-      {accountPage === 'intelpark' ? <IntelparkAccount /> : accountPage === 'xiaomi' ? <XiaomiAccounts /> : selected ? <>
+      {!intelparkPage && (accountPage || adding) && <SetupExecutor executor={workflowExecutor} onChange={executor => {
+        if (adding) void invoke('cancel_device_setup')
+        setSetupExecutor(executor)
+        setWorkflowExecutor(executor)
+        void queryClient.invalidateQueries()
+      }} />}
+      {accountPage === 'intelpark' ? <IntelparkAccount key={workflowExecutor} /> : accountPage === 'xiaomi' ? <XiaomiAccounts key={workflowExecutor} /> : selected ? <>
         {selected.type === 'tv' ? <TvPanel key={selected.id} deviceId={selected.id} onUpdated={refresh} onRemove={removeSelected} isRemoving={remove.isPending} />
           : selected.type === 'frog' ? <FrogPanel key={selected.id} device={selected} onUpdated={refresh} onRemove={removeSelected} isRemoving={remove.isPending} />
           : selected.type === 'pixel' ? <PixelPanel key={selected.id} device={selected} onUpdated={refresh} onRemove={removeSelected} isRemoving={remove.isPending} />
@@ -232,12 +244,12 @@ export default function App() {
             }}
             onRemove={removeSelected} isRemoving={remove.isPending} />
           : <BedsideLampPanel key={selected.id} deviceId={selected.id} onUpdated={refresh} onRemove={removeSelected} isRemoving={remove.isPending} />}
-      </> : addingGate ? <IntelparkSetup onAccount={openAccount} onDone={added => {
+      </> : addingGate ? <IntelparkSetup key={workflowExecutor} onAccount={openAccount} onDone={added => {
         refresh()
         setAdding(false)
         setAddingGate(false)
         if (added.length === 1) setSelectedId(added[0].id)
-      }} /> : adding ? <AddDeviceWizard onAddGate={() => setAddingGate(true)} onDone={device => { refresh(); setAdding(false); setSelectedId(device.id); void invoke('cancel_device_setup') }}
+      }} /> : adding ? <AddDeviceWizard key={workflowExecutor} onAddGate={() => setAddingGate(true)} onDone={device => { refresh(); setAdding(false); setSelectedId(device.id); void invoke('cancel_device_setup') }}
         onCancel={() => { setAdding(false); void invoke('cancel_device_setup') }} /> : page === 'main' ? <>
           {devices.error && <p className="mb-4 text-sm text-destructive">{message(devices.error)}</p>}
           {devices.isLoading && <p role="status" className="text-sm text-muted-foreground">Loading saved devices…</p>}
@@ -259,6 +271,7 @@ export default function App() {
           <AppUpdates updates={updates} />
           <StartupSettings />
           <FrogApiSettings />
+          <DefaultDeviceExecutor />
           <Button variant="outline" className="h-auto bg-card flex w-full items-center justify-start gap-3 p-5 text-left text-sm font-semibold" onClick={openAccount}>
             <GateIcon size={20} />Intelpark account<ChevronRight size={18} className="ml-auto" />
           </Button>

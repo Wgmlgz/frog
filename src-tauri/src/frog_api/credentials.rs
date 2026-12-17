@@ -91,6 +91,14 @@ impl Credentials {
         hash.finalize().into()
     }
 
+    pub fn relay_key(&self) -> libp2p::identity::Keypair {
+        let mut hash = Sha256::new();
+        hash.update(b"Frog libp2p identity v1");
+        hash.update(self.owner_key);
+        let bytes: [u8; 32] = hash.finalize().into();
+        libp2p::identity::Keypair::ed25519_from_bytes(bytes).expect("32-byte Ed25519 seed")
+    }
+
     pub fn authorize(&self, header: &str) -> bool {
         let Some(key) = header.strip_prefix("Bearer ").and_then(decode_key) else {
             return false;

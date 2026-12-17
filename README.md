@@ -30,6 +30,24 @@ The API starts with Frog on desktop and Android. On Windows, **Settings → Star
 
 The receiver listens on TCP port `47921` and accepts connections from the directly connected IPv4 subnet. If prompted, allow Frog through the firewall on the local network. HTTP bearer tokens provide full API access and travel unencrypted. Use them on a trusted LAN. **Replace token** in **Settings → Frog API** invalidates the previous token.
 
+### Headless Frog and the relay
+
+Run `frog --headless DATA_DIRECTORY` to start the same API without opening a window. The Docker image starts headless as UID 10001. Mount a writable volume at `/data` to keep the config, API credentials, and relay settings across deployments.
+
+Frog serves WebSocket relay connections on `/v1/relay` using the standard TCP port `47921`. **Settings → Frog API → Frog relay** lets an installation host the relay or connect to one. Any Frog peer can use the relay. The relay applies connection and circuit limits. A peer using the relay supplies the relay's WebSocket address and its peer ID. For example, a directly published container uses `ws://amogos.pro:47921`. A TLS reverse proxy can serve the same path over `wss://`. The peers authenticate and encrypt the connection end to end using libp2p Noise.
+
+Read or write the instance's relay settings with authenticated `GET /v1/relay/settings` and `PUT /v1/relay/settings`. A headless relay can also be provisioned with `frog-relay.json` in its data directory using `{"mode":"host_relay","address":"ws://HOST:47921"}`. The advertised address must be reachable by its peers. A client uses `{"mode":"use_relay","address":"ws://HOST:47921","peer_id":"RELAY_SERVER_PEER_ID"}`. The headless HTTP API is available on loopback and over authenticated peer streams. Each destination still checks its own API bearer token.
+
+An existing Frog entry can learn the destination's relay peer ID when saved over the LAN, or you can paste that ID into its Settings. In global **Settings**, choose **Run device controls on** and when to use that controller. **Always** uses the selected Frog over the LAN or relay. **Relay only** uses it when the relay is the available route and runs controls locally otherwise. **Never** runs controls locally and keeps the selection. The matching device IDs must be saved on the selected Frog. TOML stores the selected Frog as `device_executor` and the policy as `device_executor_mode` (`always`, `relay_only`, or `never`). Existing configs default to `always`.
+
+The normal app and `POST /v1/operations` run the same operations. Include an executor's Frog UUID to run a host operation there. LAN device controls use the global executor unless the request supplies a specific one. Intelpark gates, media, and account operations go directly to Intelpark from the Frog handling the request. Frog prefers the direct API and uses the configured relay when needed. The destination authenticates the request with its own Frog token. Frog selects the route before it submits a write.
+
+```json
+{"operation":"set_lamp_brightness","args":{"deviceId":"YOUR-LAMP-UUID","brightness":50}}
+```
+
+Use `/v1/peers/{frog_uuid}/config` to edit the destination's TOML through the same transport, including the `ETag` and `If-Match` workflow. Peer UUIDs identify Frog installations. Relay peer IDs identify their authenticated transport connections.
+
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/v1/peer` | Read the receiver’s stable ID, API version, and OS |

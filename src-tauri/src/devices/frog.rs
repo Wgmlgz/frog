@@ -22,6 +22,8 @@ pub(crate) struct FrogConfig {
     pub port: u16,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub peer_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_peer_id: Option<String>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub token: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -41,6 +43,7 @@ pub(crate) struct FrogSettings {
     host: String,
     port: u16,
     has_token: bool,
+    relay_peer_id: Option<String>,
     #[serde(flatten)]
     wake: WakeSettings,
 }
@@ -50,6 +53,8 @@ pub(crate) struct FrogSettingsInput {
     host: String,
     port: u16,
     token: String,
+    #[serde(default)]
+    relay_peer_id: Option<String>,
     #[serde(flatten)]
     wake: WakeSettings,
 }
@@ -82,6 +87,10 @@ impl FrogConfig {
         if !self.token.is_empty() {
             validate_token(&self.token)?;
         }
+        if let Some(peer) = &self.relay_peer_id {
+            peer.parse::<libp2p::PeerId>()
+                .map_err(|_| "Invalid Frog relay peer ID")?;
+        }
         Ok(())
     }
 
@@ -97,6 +106,7 @@ impl FrogConfig {
             connection.host = "127.0.0.1".into();
             connection.port = frog_api::PORT;
             connection.token = token;
+            connection.relay_peer_id = None;
         }
         Ok((connection, local))
     }
@@ -142,6 +152,7 @@ pub(crate) fn get_frog_settings(app: AppHandle, device_id: String) -> Result<Fro
         host: peer.host,
         port: peer.port,
         has_token: !peer.token.is_empty(),
+        relay_peer_id: peer.relay_peer_id,
         wake: peer.wake,
     })
 }
@@ -163,6 +174,10 @@ pub(crate) async fn save_frog(
         host: settings.host.trim().into(),
         port: settings.port,
         peer_id: previous.as_ref().and_then(|peer| peer.peer_id),
+        relay_peer_id: settings
+            .relay_peer_id
+            .map(|id| id.trim().to_owned())
+            .filter(|id| !id.is_empty()),
         token: if token.is_empty() {
             previous
                 .as_ref()
@@ -182,10 +197,12 @@ pub(crate) async fn save_frog(
     };
     peer.validate()?;
     if peer.peer_id.is_none()
+        || peer.relay_peer_id.is_none()
         || !previous.as_ref().is_some_and(|prior| {
             prior.host == peer.host
                 && prior.port == peer.port
                 && prior.token == peer.token
+                && prior.relay_peer_id == peer.relay_peer_id
                 && !peer.token.is_empty()
         })
     {
@@ -196,6 +213,10 @@ pub(crate) async fn save_frog(
             return Err("Frog changed identity during the connection check".into());
         }
         peer.peer_id = Some(identity.id);
+        if peer.relay_peer_id.is_some() && identity.relay_peer_id != peer.relay_peer_id {
+            return Err("The relay peer ID belongs to another Frog instance".into());
+        }
+        peer.relay_peer_id = identity.relay_peer_id;
         peer.actions = state.actions;
     }
     config::update(&app, |store| {

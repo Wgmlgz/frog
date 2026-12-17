@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from '@/lib/frog-api'
 import { BatteryCharging, MessageSquare, Phone, RefreshCw, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import ConfirmAction from '@/components/ConfirmAction'

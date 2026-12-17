@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::Duration;
-use tauri::AppHandle;
+use std::path::Path;
 use uuid::Uuid;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -98,16 +98,15 @@ impl PixelConfig {
     }
 }
 
-fn settings(app: &AppHandle, id: &str) -> Result<PixelConfig, String> {
-    match &config::read(app)?.device(id)?.settings {
+fn settings(path: &Path, id: &str) -> Result<PixelConfig, String> {
+    match &config::read_file(path)?.device(id)?.settings {
         DeviceSettings::Pixel(pixel) => Ok(pixel.clone()),
         _ => Err("Selected device is not a Pixel".into()),
     }
 }
 
-#[tauri::command]
 pub(crate) async fn add_pixel(
-    app: AppHandle,
+    path: &Path,
     name: String,
     code: String,
     address: Option<Ipv4Addr>,
@@ -118,7 +117,7 @@ pub(crate) async fn add_pixel(
     }
     let pixel = PixelConfig::from_code(&code, address)?;
     pixel.request(Method::GET, "/v1/status", None, None).await?;
-    config::update(&app, move |store| {
+    config::update_file(path, move |store| {
         if store.devices.iter().any(|entry| {
             matches!(&entry.settings, DeviceSettings::Pixel(existing)
                 if existing.token.eq_ignore_ascii_case(&pixel.token))
@@ -136,15 +135,14 @@ pub(crate) async fn add_pixel(
     })
 }
 
-#[tauri::command]
 pub(crate) fn update_pixel(
-    app: AppHandle,
+    path: &Path,
     device_id: String,
     name: String,
     address: Ipv4Addr,
 ) -> Result<DeviceSummary, String> {
     let name = name.trim().to_owned();
-    config::update(&app, move |store| {
+    config::update_file(path, move |store| {
         let entry = store.device_mut(&device_id)?;
         let DeviceSettings::Pixel(pixel) = &mut entry.settings else {
             return Err("Selected device is not a Pixel".into());
@@ -155,23 +153,20 @@ pub(crate) fn update_pixel(
     })
 }
 
-#[tauri::command]
-pub(crate) async fn pixel_status(app: AppHandle, device_id: String) -> Result<Value, String> {
-    settings(&app, &device_id)?
+pub(crate) async fn pixel_status(path: &Path, device_id: String) -> Result<Value, String> {
+    settings(path, &device_id)?
         .request(Method::GET, "/v1/status", None, None)
         .await
 }
 
-#[tauri::command]
-pub(crate) async fn pixel_inbox(app: AppHandle, device_id: String) -> Result<Value, String> {
-    settings(&app, &device_id)?
+pub(crate) async fn pixel_inbox(path: &Path, device_id: String) -> Result<Value, String> {
+    settings(path, &device_id)?
         .request(Method::GET, "/v1/sms", None, None)
         .await
 }
 
-#[tauri::command]
 pub(crate) async fn pixel_send_sms(
-    app: AppHandle,
+    path: &Path,
     device_id: String,
     id: String,
     number: String,
@@ -180,7 +175,7 @@ pub(crate) async fn pixel_send_sms(
     if Uuid::parse_str(&id).is_err() || number.len() > 21 || text.len() > 4000 {
         return Err("Invalid SMS".into());
     }
-    settings(&app, &device_id)?
+    settings(path, &device_id)?
         .request(
             Method::POST,
             "/v1/sms",
@@ -190,16 +185,14 @@ pub(crate) async fn pixel_send_sms(
         .await
 }
 
-#[tauri::command]
-pub(crate) async fn pixel_arm(app: AppHandle, device_id: String) -> Result<Value, String> {
-    settings(&app, &device_id)?
+pub(crate) async fn pixel_arm(path: &Path, device_id: String) -> Result<Value, String> {
+    settings(path, &device_id)?
         .request(Method::POST, "/v1/call/arm", None, None)
         .await
 }
 
-#[tauri::command]
 pub(crate) async fn pixel_audio(
-    app: AppHandle,
+    path: &Path,
     device_id: String,
     lease: String,
     uplink: String,
@@ -207,7 +200,7 @@ pub(crate) async fn pixel_audio(
     if Uuid::parse_str(&lease).is_err() || uplink.len() > 8540 {
         return Err("Invalid call audio frame".into());
     }
-    settings(&app, &device_id)?
+    settings(path, &device_id)?
         .request(
             Method::POST,
             "/v1/call/audio",
@@ -217,16 +210,15 @@ pub(crate) async fn pixel_audio(
         .await
 }
 
-#[tauri::command]
 pub(crate) async fn pixel_end(
-    app: AppHandle,
+    path: &Path,
     device_id: String,
     lease: String,
 ) -> Result<Value, String> {
     if Uuid::parse_str(&lease).is_err() {
         return Err("Invalid call controller".into());
     }
-    settings(&app, &device_id)?
+    settings(path, &device_id)?
         .request(Method::POST, "/v1/call/end", None, Some(&lease))
         .await
 }

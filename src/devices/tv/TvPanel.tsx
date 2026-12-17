@@ -7,7 +7,7 @@ import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from '@/lib/frog-api'
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bluetooth, CircleHelp,
   Home, Info, ListVideo, Minus, Plus, Power, Settings2, Trash2,

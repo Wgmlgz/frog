@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from '@/lib/frog-api'
 
 export type XiaomiAccount = { user_id: string; username: string; region: string }
 export type CloudDevice = { did: string; name: string; model: string; local_ip: string; has_token: boolean }

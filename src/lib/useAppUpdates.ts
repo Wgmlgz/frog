@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { getVersion } from '@tauri-apps/api/app'
-import { invoke, isTauri } from '@tauri-apps/api/core'
+import { isTauri } from '@tauri-apps/api/core'
+import { invoke } from '@/lib/frog-api'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 

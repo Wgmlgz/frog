@@ -1,8 +1,9 @@
 import ConfirmAction from '@/components/ConfirmAction'
+import FrogRelaySettings from '@/components/FrogRelaySettings'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from '@/lib/frog-api'
 import { Copy, RotateCw } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -35,7 +36,7 @@ export default function FrogApiSettings() {
 
   const busy = copy.isPending || rotate.isPending
 
-  return <Card className="gap-4 p-5">
+  return <div className="space-y-3"><Card className="gap-4 p-5">
     <div>
       <h2 className="text-sm font-semibold">Frog API</h2>
       <p className="mt-1 text-sm text-muted-foreground">This device’s token grants full API access while Frog is running. Use it on a trusted local network.</p>
@@ -55,5 +56,5 @@ export default function FrogApiSettings() {
         </ConfirmAction>
       </div>
     </>}
-  </Card>
+  </Card><FrogRelaySettings /></div>
 }

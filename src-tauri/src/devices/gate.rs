@@ -2,8 +2,8 @@ use crate::config::{self, AppConfig, DeviceEntry, DeviceSettings, DeviceSummary}
 use reqwest::{Client, Method};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::time::Duration;
-use tauri::{AppHandle, Manager};
+use std::{path::Path, time::Duration};
+use tauri::AppHandle;
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_opener::OpenerExt;
 use uuid::Uuid;
@@ -159,8 +159,7 @@ fn is_enabled(value: &Value) -> bool {
 }
 
 impl Gate {
-    fn view(&self, app: &AppHandle, device_id: Option<&str>) -> Value {
-        let media = app.state::<Media>();
+    fn view(&self, media: &Media, device_id: Option<&str>) -> Value {
         let snapshot = self.snapshot.as_deref().and_then(|url| media.snapshot(url));
         let stream = self.stream.as_deref().and_then(|url| media.stream(url));
         json!({
@@ -346,6 +345,26 @@ async fn find_gate(store: &AppConfig, device_id: &str) -> Result<Gate, String> {
         .ok_or_else(|| "This gate is no longer assigned to the Intelpark account".into())
 }
 
+pub(crate) async fn gate_number(path: &Path, device_id: String, dial: bool) -> Result<String, String> {
+    let store = config::read_file(path)?;
+    let gate = find_gate(&store, &device_id).await?;
+    (if dial { gate.dial_number() } else { gate.phone }).ok_or_else(|| "This gate has no phone number".into())
+}
+
+#[tauri::command]
+pub(crate) fn copy_text(app: AppHandle, text: String) -> Result<(), String> {
+    app.clipboard().write_text(text).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub(crate) fn dial_phone(app: AppHandle, text: String) -> Result<(), String> {
+    let digits = text.strip_prefix('+').unwrap_or(&text);
+    if !(3..=15).contains(&digits.len()) || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err("Invalid phone number".into());
+    }
+    app.opener().open_url(format!("tel:{text}"), None::<&str>).map_err(|error| error.to_string())
+}
+
 fn saved_gate_id<'a>(store: &'a AppConfig, phone: &str, gate_id: i32) -> Option<&'a str> {
     store.devices.iter().find(|device| matches!(&device.settings,
         DeviceSettings::Gate(settings) if settings.phone == phone && settings.gate_id == gate_id
@@ -433,7 +452,6 @@ pub(crate) enum GateRequest {
     OpenGate { device_id: String },
     OpenableGates,
     OpenGates { device_ids: Vec<String> },
-    GatePhone { device_id: String, dial: bool },
     Properties,
     Passes,
     CreatePass { details: PassDetails },
@@ -441,12 +459,10 @@ pub(crate) enum GateRequest {
     Notifications,
     UpdateNotification { id: String, read: bool },
     RegisterPush { token: String },
-    CopyPass { text: String },
 }
 
-#[tauri::command]
-pub(crate) async fn intelpark(app: AppHandle, request: GateRequest) -> Result<Value, String> {
-    let store = config::read(&app)?;
+pub(crate) async fn intelpark(path: &Path, media: &Media, request: GateRequest) -> Result<Value, String> {
+    let store = config::read_file_if_present(path)?.unwrap_or_default();
     match request {
         GateRequest::Account => Ok(json!({"phone": store.intelpark.map(|account| account.phone)})),
         GateRequest::RequestCode { phone } => {
@@ -478,22 +494,22 @@ pub(crate) async fn intelpark(app: AppHandle, request: GateRequest) -> Result<Va
             let account = serde_json::from_value::<IntelparkAccount>(result.clone())
                 .map_err(|_| upstream_error(&result, "Intelpark did not accept the login code"))?;
             account.validate()?;
-            config::update(&app, |current| {
+            config::update_file(path, |current| {
                 if current.intelpark != store.intelpark {
                     return Err("The Intelpark account changed. Try signing in again.".into());
                 }
                 current.intelpark = Some(account);
                 Ok(())
             })?;
-            app.state::<Media>().clear();
+            media.clear();
             Ok(Value::Null)
         }
         GateRequest::Logout => {
-            config::update(&app, |current| {
+            config::update_file(path, |current| {
                 current.intelpark = None;
                 Ok(())
             })?;
-            app.state::<Media>().clear();
+            media.clear();
             Ok(Value::Null)
         }
         GateRequest::CheckAccount => {
@@ -520,7 +536,7 @@ pub(crate) async fn intelpark(app: AppHandle, request: GateRequest) -> Result<Va
         GateRequest::AddGates { gate_ids } => {
             let account = IntelparkAccount::from_store(&store)?;
             let available = account.gates().await?;
-            let added = config::update(&app, |current| {
+            let added = config::update_file(path, |current| {
                 if current.intelpark.as_ref() != Some(account) {
                     return Err("The Intelpark account changed. Reload the gate list.".into());
                 }
@@ -564,7 +580,7 @@ pub(crate) async fn intelpark(app: AppHandle, request: GateRequest) -> Result<Va
         }
         GateRequest::Gate { device_id } => {
             let gate = find_gate(&store, &device_id).await?;
-            Ok(gate.view(&app, Some(&device_id)))
+            Ok(gate.view(media, Some(&device_id)))
         }
         GateRequest::OpenGate { device_id } => {
             let gate = gate_settings(&store, &device_id)?;
@@ -575,22 +591,6 @@ pub(crate) async fn intelpark(app: AppHandle, request: GateRequest) -> Result<Va
         }
         GateRequest::OpenableGates => Ok(json!(openable_gate_ids(&store)?)),
         GateRequest::OpenGates { device_ids } => open_gates(&store, &device_ids).await,
-        GateRequest::GatePhone { device_id, dial } => {
-            let gate = find_gate(&store, &device_id).await?;
-            if dial {
-                let number = gate
-                    .dial_number()
-                    .ok_or("This gate has no dialable number")?;
-                app.opener()
-                    .open_url(format!("tel:{number}"), None::<&str>)
-                    .map_err(|_| "Could not open the phone dialer")?;
-            } else {
-                app.clipboard()
-                    .write_text(gate.phone.ok_or("This gate has no phone number")?)
-                    .map_err(|_| "Could not copy the gate number")?;
-            }
-            Ok(Value::Null)
-        }
         GateRequest::Properties => Ok(json!(
             IntelparkAccount::from_store(&store)?
                 .list("get_objects")
@@ -652,12 +652,6 @@ pub(crate) async fn intelpark(app: AppHandle, request: GateRequest) -> Result<Va
                     Some(json!({"token": token})),
                 )
                 .await?;
-            Ok(Value::Null)
-        }
-        GateRequest::CopyPass { text } => {
-            app.clipboard()
-                .write_text(text)
-                .map_err(|_| "Could not copy the guest pass")?;
             Ok(Value::Null)
         }
     }

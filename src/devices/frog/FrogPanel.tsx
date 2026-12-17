@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from '@/lib/frog-api'
 import { Battery, BatteryCharging, Moon, Power, RotateCw, Trash2, Zap } from 'lucide-react'
 import { useState } from 'react'
 import type { Device } from '../types'
@@ -71,7 +71,7 @@ export default function FrogPanel({ device, onUpdated, onRemove, isRemoving }: {
       <TabsTrigger value="controls">Status</TabsTrigger>
       <TabsTrigger value="settings">Settings</TabsTrigger>
     </TabsList>
-    <TabsContent value="controls">
+    <TabsContent value="controls" className="space-y-3">
       <Card className="gap-4 p-5">
         {status.isPending ? <p role="status" className="text-sm text-muted-foreground">Connecting to Frog…</p>
           : status.isError ? <div>

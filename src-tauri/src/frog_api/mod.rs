@@ -1,10 +1,12 @@
 mod battery;
 pub(crate) mod client;
 mod credentials;
+pub(crate) mod operations;
+pub(crate) mod relay;
 pub(crate) mod server;
 
 use crate::{
-    config::{self, DeviceSettings},
+    config::{self, DeviceExecutorMode, DeviceSettings},
     devices::{
         bedside_lamp,
         power::{self, PowerAction},
@@ -32,6 +34,8 @@ pub(crate) struct PeerInfo {
     pub api_version: u8,
     pub os: String,
     pub capabilities: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_peer_id: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -52,6 +56,9 @@ enum Action {
     Restart,
     Wake,
     SetLampPower { on: bool },
+    SetLampBrightness { brightness: u8 },
+    SetLampTemperature { temperature: u16 },
+    SetLampRgb { rgb: u32 },
 }
 
 impl Action {
@@ -61,7 +68,8 @@ impl Action {
             Self::Shutdown => Some(PowerAction::Shutdown),
             Self::Restart => Some(PowerAction::Restart),
             Self::Wake => Some(PowerAction::Wake),
-            Self::SetLampPower { .. } => None,
+            Self::SetLampPower { .. } | Self::SetLampBrightness { .. } | Self::SetLampTemperature { .. }
+            | Self::SetLampRgb { .. } => None,
         }
     }
 
@@ -80,7 +88,7 @@ const LOCAL_POWER: &[PowerAction] = &[
     PowerAction::Shutdown,
     PowerAction::Restart,
 ];
-const LAMP_POWER: &[&str] = &["set_lamp_power"];
+const LAMP_ACTIONS: &[&str] = &["set_lamp_power", "set_lamp_brightness", "set_lamp_temperature", "set_lamp_rgb"];
 
 fn local_actions() -> Vec<PowerAction> {
     if power::local_os().is_some() {
@@ -101,13 +109,13 @@ struct Device {
 }
 
 impl Device {
-    fn local_host() -> Self {
+    fn local_host(headless: bool) -> Self {
         Self {
             id: "self".into(),
             name: "This device".into(),
             kind: "frog",
             state: true,
-            actions: local_actions().into_iter().map(PowerAction::name).collect(),
+            actions: if headless { Vec::new() } else { local_actions().into_iter().map(PowerAction::name).collect() },
         }
     }
 
@@ -123,9 +131,9 @@ impl Device {
                     .collect(),
             ),
             DeviceSettings::BedsideLamp(_) | DeviceSettings::ColorBulb(_) => {
-                (true, LAMP_POWER.to_vec())
+                (true, LAMP_ACTIONS.to_vec())
             }
-            _ => (false, Vec::new()),
+            other => (true, operations::device_actions(other.kind()).to_vec()),
         };
         if matches!(&device.settings, DeviceSettings::Frog(peer) if peer.can_wake()) {
             actions.push("wake");
@@ -161,7 +169,39 @@ struct Controller {
     config_path: PathBuf,
     power: Arc<Semaphore>,
     battery: battery::Source,
+    media: Arc<crate::devices::gate_media::Media>,
     app: Option<tauri::AppHandle>,
+    headless: bool,
+}
+
+#[derive(Clone, Copy)]
+struct Executor {
+    id: Uuid,
+    route: Option<client::Route>,
+}
+
+impl From<Uuid> for Executor {
+    fn from(id: Uuid) -> Self {
+        Self { id, route: None }
+    }
+}
+
+async fn configured_executor(config: &config::AppConfig, local: Uuid) -> Option<Executor> {
+    let id = config.device_executor.filter(|id| *id != local)?;
+    match config.device_executor_mode {
+        DeviceExecutorMode::Always => Some(id.into()),
+        DeviceExecutorMode::Never => None,
+        DeviceExecutorMode::RelayOnly => {
+            if !relay::available().await {
+                return None;
+            }
+            let peer = client::PeerClient::new(peer_for(config, id).ok()?).ok()?;
+            match peer.route().await.ok()? {
+                client::Route::Direct => None,
+                route @ client::Route::Relay => Some(Executor { id, route: Some(route) }),
+            }
+        }
+    }
 }
 
 impl Controller {
@@ -173,9 +213,20 @@ impl Controller {
     }
 
     fn devices(&self) -> ApiResult<Vec<Device>> {
-        let mut devices = vec![Device::local_host()];
+        let mut devices = vec![Device::local_host(self.headless)];
         devices.extend(self.settings()?.devices.into_iter().map(Device::configured));
         Ok(devices)
+    }
+
+    async fn device_target(config: &config::AppConfig, id: &str, local: Uuid) -> ApiResult<Option<Executor>> {
+        if id == "self" {
+            return Ok(None);
+        }
+        let device = config.device(id).map_err(|error| ApiError(StatusCode::NOT_FOUND, error))?;
+        Ok(match device.settings {
+            DeviceSettings::Frog(_) | DeviceSettings::Gate(_) => None,
+            _ => configured_executor(config, local).await,
+        })
     }
 
     fn remote_device(&self, id: &str, peer_id: Uuid) -> ApiResult<Option<DeviceSettings>> {
@@ -202,7 +253,7 @@ impl Controller {
                 os: std::env::consts::OS.into(),
                 online: true,
                 battery: self.battery.read().await,
-                actions: local_actions(),
+                actions: if self.headless { Vec::new() } else { local_actions() },
             }));
         };
         match device {
@@ -217,10 +268,7 @@ impl Controller {
                     .map_err(device_error)?;
                 Ok(json!(state))
             }
-            _ => Err(ApiError(
-                StatusCode::NOT_IMPLEMENTED,
-                "State is unavailable for this device type".into(),
-            )),
+            other => operations::device_state(self, peer_id, id, other.kind()).await,
         }
     }
 
@@ -232,6 +280,9 @@ impl Controller {
             )
         };
         let Some(device) = self.remote_device(id, peer_id)? else {
+            if self.headless {
+                return Err(unsupported());
+            }
             let os = power::local_os().ok_or_else(unsupported)?;
             let power = action
                 .power()
@@ -263,13 +314,14 @@ impl Controller {
                 Ok(json!({ "result": result }))
             }
             DeviceSettings::BedsideLamp(_) | DeviceSettings::ColorBulb(_) => {
-                let Action::SetLampPower { on } = action else {
-                    return Err(unsupported());
-                };
                 let id = id.to_owned();
                 let path = self.config_path.clone();
-                let state = tokio::task::spawn_blocking(move || {
-                    bedside_lamp::set_power_preserving_brightness(&path, &id, on)
+                let state = tokio::task::spawn_blocking(move || match action {
+                    Action::SetLampPower { on } => bedside_lamp::set_power_preserving_brightness(&path, &id, on),
+                    Action::SetLampBrightness { brightness } => bedside_lamp::set_brightness(&path, &id, brightness),
+                    Action::SetLampTemperature { temperature } => bedside_lamp::set_temperature(&path, &id, temperature),
+                    Action::SetLampRgb { rgb } => bedside_lamp::set_rgb(&path, &id, rgb),
+                    _ => Err("Action is unavailable for this device".into()),
                 })
                 .await
                 .map_err(internal)?
@@ -279,6 +331,13 @@ impl Controller {
             _ => Err(unsupported()),
         }
     }
+}
+
+fn peer_for(config: &config::AppConfig, id: Uuid) -> Result<&crate::devices::frog::FrogConfig, String> {
+    config.devices.iter().find_map(|device| match &device.settings {
+        DeviceSettings::Frog(peer) if peer.peer_id == Some(id) && !peer.token.is_empty() => Some(peer),
+        _ => None,
+    }).ok_or_else(|| "Add the executing Frog and its API token in Devices".into())
 }
 
 pub(crate) fn settings_path(config_path: &Path) -> PathBuf {

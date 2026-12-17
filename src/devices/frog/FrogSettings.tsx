@@ -3,7 +3,7 @@ import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useMutation } from '@tanstack/react-query'
-import { invoke } from '@tauri-apps/api/core'
+import { invoke } from '@/lib/frog-api'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import type { Device } from '../types'
@@ -12,6 +12,7 @@ export type FrogConnection = {
   host: string
   port: number
   has_token: boolean
+  relay_peer_id?: string | null
   mac: string
   broadcast: string
 }
@@ -40,6 +41,7 @@ export default function FrogSettings({ device, settings = defaults, disabled, on
       name,
       settings: {
         host: connection.host, port: connection.port, token,
+        relay_peer_id: connection.relay_peer_id || null,
         mac: connection.mac, broadcast: connection.mac.trim() ? connection.broadcast.trim() : defaults.broadcast,
       },
     }),
@@ -74,6 +76,10 @@ export default function FrogSettings({ device, settings = defaults, disabled, on
           onChange={event => setToken(event.target.value)} />
       </Label>
       <p className="text-sm text-muted-foreground">Copy the token from Settings → Frog API on the receiving device.</p>
+      <Label className="grid gap-2">Relay peer ID (optional)
+        <Input value={connection.relay_peer_id ?? ''} onChange={event => change('relay_peer_id', event.target.value)}
+          autoCapitalize="none" spellCheck={false} placeholder="Learned when Frog connects on the LAN" />
+      </Label>
       <div className="grid gap-3 border-t pt-4 sm:grid-cols-2">
         <Label className="grid gap-2">Wake-on-LAN MAC (optional)
           <Input value={connection.mac} placeholder="00:11:22:33:44:55" autoCapitalize="none" spellCheck={false}
