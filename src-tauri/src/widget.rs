@@ -31,7 +31,7 @@ fn run(config_path: &str, toggle: bool) -> Result<&'static str, String> {
             }
             DeviceSettings::Tv(_)
             | DeviceSettings::Gate(_)
-            | DeviceSettings::PolarisKettle(_)
+            | DeviceSettings::BoschDishwasher(_) | DeviceSettings::PolarisKettle(_)
             | DeviceSettings::Frog(_)
             | DeviceSettings::Pixel(_) => None,
         })
@@ -204,7 +204,7 @@ pub extern "system" fn Java_com_wgmlgz_frog_tvpython_LampWidgetNative_devices(
                 DeviceSettings::Tv(_) => "tv",
                 DeviceSettings::BedsideLamp(_) | DeviceSettings::ColorBulb(_) => "lamp",
                 DeviceSettings::Gate(_)
-                | DeviceSettings::PolarisKettle(_)
+                | DeviceSettings::BoschDishwasher(_) | DeviceSettings::PolarisKettle(_)
                 | DeviceSettings::Frog(_)
                 | DeviceSettings::Pixel(_) => return None,
             };

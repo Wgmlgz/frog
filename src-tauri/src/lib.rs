@@ -76,6 +76,19 @@ pub fn run() {
 }
 
 
+/// Connect and save a dishwasher using a private profile supplied on standard input.
+pub fn import_bosch_profile(path: std::path::PathBuf, name: String, address: String) -> Result<(), String> {
+    use std::io::Read;
+    const LIMIT: usize = 2_000_000;
+    let mut profile = String::new();
+    std::io::stdin().take(LIMIT as u64 + 1).read_to_string(&mut profile)
+        .map_err(|_| "Could not read the Home Connect profile")?;
+    if profile.len() > LIMIT {
+        return Err("The profile file exceeds 2 MB".into());
+    }
+    devices::bosch_dishwasher::save(&path, None, name, address, Some(profile)).map(|_| ())
+}
+
 pub fn run_headless(path: std::path::PathBuf) -> Result<(), String> {
     tauri::async_runtime::block_on(frog_api::server::run_headless(path))
 }

@@ -2,6 +2,7 @@ use crate::{
     cloud::{SavedXiaomiAccount, XiaomiAccountView},
     devices::{
         bedside_lamp::LampConfig,
+        bosch_dishwasher::BoschConfig,
         frog::FrogConfig,
         gate::{GateSettings, IntelparkAccount},
         polaris_kettle::KettleConfig,
@@ -104,6 +105,7 @@ pub(crate) enum DeviceSettings {
     BedsideLamp(LampConfig),
     ColorBulb(LampConfig),
     PolarisKettle(KettleConfig),
+    BoschDishwasher(BoschConfig),
     Gate(GateSettings),
     Pixel(PixelConfig),
 }
@@ -116,6 +118,7 @@ impl DeviceSettings {
             Self::BedsideLamp(_) => "bedside_lamp",
             Self::ColorBulb(_) => "color_bulb",
             Self::PolarisKettle(_) => "polaris_kettle",
+            Self::BoschDishwasher(_) => "bosch_dishwasher",
             Self::Gate(_) => "gate",
             Self::Pixel(_) => "pixel",
         }
@@ -131,6 +134,8 @@ pub(crate) struct DeviceSummary {
     address: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     quick_temperatures: Option<[u8; 3]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    quick_programs: Option<[u32; 2]>,
 }
 
 impl From<&DeviceEntry> for DeviceSummary {
@@ -140,6 +145,7 @@ impl From<&DeviceEntry> for DeviceSummary {
             DeviceSettings::Frog(settings) => settings.host.clone(),
             DeviceSettings::BedsideLamp(settings) | DeviceSettings::ColorBulb(settings) => settings.ip.clone(),
             DeviceSettings::PolarisKettle(settings) => settings.ip.to_string(),
+            DeviceSettings::BoschDishwasher(settings) => settings.ip.to_string(),
             DeviceSettings::Gate(settings) => settings.property.clone(),
             DeviceSettings::Pixel(settings) => settings.address(),
         };
@@ -148,6 +154,10 @@ impl From<&DeviceEntry> for DeviceSummary {
             name: device.name.clone(),
             device_type: device.settings.kind(),
             address,
+            quick_programs: match &device.settings {
+                DeviceSettings::BoschDishwasher(settings) => settings.quick_programs,
+                _ => None,
+            },
             quick_temperatures: match &device.settings {
                 DeviceSettings::PolarisKettle(settings) => Some(settings.quick_temperatures),
                 _ => None,
@@ -336,6 +346,7 @@ fn validate(config: &AppConfig) -> Result<(), String> {
             DeviceSettings::Tv(settings) => settings.validate()?,
             DeviceSettings::Frog(settings) => settings.validate()?,
             DeviceSettings::Pixel(settings) => settings.validate()?,
+            DeviceSettings::BoschDishwasher(settings) => settings.validate()?,
             DeviceSettings::BedsideLamp(settings) => settings.validate()?,
             DeviceSettings::ColorBulb(settings) => settings.validate()?,
             DeviceSettings::PolarisKettle(settings) => {

@@ -4,7 +4,7 @@ use super::{
 };
 use crate::{
     autostart, config,
-    devices::{bedside_lamp, frog, gate, pixel, polaris_kettle, tv},
+    devices::{bedside_lamp, bosch_dishwasher, frog, gate, pixel, polaris_kettle, tv},
     discovery, setup, updates,
 };
 use hyper::{body::Bytes, Method, StatusCode};
@@ -53,6 +53,9 @@ enum Operation {
     ConnectHeadphones,
     RemoteButton,
     AddPolarisKettle,
+    SaveBoschDishwasher,
+    SetBoschQuickPrograms,
+    BoschDishwasher,
     PolarisKettle,
     SetKettleQuickTemperatures,
     Intelpark,
@@ -121,6 +124,8 @@ impl Call {
             | ConnectHeadphones
             | RemoteButton
             | PolarisKettle
+            | BoschDishwasher
+            | SetBoschQuickPrograms
             | SetKettleQuickTemperatures
             | UpdatePixel
             | PixelStatus
@@ -137,7 +142,7 @@ impl Call {
         use Operation::*;
         let id = |entry: &Value| entry["id"].as_str().map(str::to_owned);
         match self.operation {
-            AddPolarisKettle | AddPixel | FinishManualLamp | FinishCloudLamp | FinishNewTv => {
+            AddPolarisKettle | SaveBoschDishwasher | SetBoschQuickPrograms | AddPixel | FinishManualLamp | FinishCloudLamp | FinishNewTv => {
                 id(result).into_iter().collect()
             }
             SaveLampConfig | SaveConfig | UpdatePixel | SetKettleQuickTemperatures => {
@@ -207,6 +212,24 @@ impl Call {
                 | SetLampBrightness | SetLampTemperature | SetLampRgb => {
                     self.lamp(controller).await
                 }
+                SetBoschQuickPrograms => value(bosch_dishwasher::set_quick_programs(
+                    path, &argument::<String>(args, "deviceId")?, argument(args, "programs")?,
+                )),
+                SaveBoschDishwasher | BoschDishwasher => {
+                    let path = path.clone();
+                    let args = args.clone();
+                    let operation = self.operation;
+                    tokio::task::spawn_blocking(move || match operation {
+                        SaveBoschDishwasher => value(bosch_dishwasher::save(
+                            &path, argument(&args, "deviceId")?, argument(&args, "name")?,
+                            argument(&args, "address")?, argument(&args, "profile")?,
+                        )),
+                        BoschDishwasher => value(bosch_dishwasher::operate(
+                            &path, &argument::<String>(&args, "deviceId")?, argument(&args, "action")?,
+                        )),
+                        _ => unreachable!(),
+                    }).await.map_err(|_| "Dishwasher request failed".to_owned())?
+                }
                 AddPixel => value(
                     pixel::add_pixel(
                         path,
@@ -266,7 +289,7 @@ impl Call {
             DeviceExecutors | SetDefaultDeviceExecutor | SetDeviceExecutorMode | GetLampConfig | SaveLampConfig | GetLampState
             | SetLampPower | SetLampBrightness | SetLampTemperature | SetLampRgb | AddPixel
             | UpdatePixel | PixelStatus | PixelInbox | PixelSendSms | PixelArm | PixelAudio
-            | PixelEnd | Intelpark | GateNumber => Some(result.await),
+            | PixelEnd | Intelpark | GateNumber | SaveBoschDishwasher | SetBoschQuickPrograms | BoschDishwasher => Some(result.await),
             _ => None,
         }
     }
@@ -444,7 +467,7 @@ impl Call {
             DeviceExecutors | SetDefaultDeviceExecutor | SetDeviceExecutorMode | GetLampConfig | SaveLampConfig | GetLampState
             | SetLampPower | SetLampBrightness | SetLampTemperature | SetLampRgb | AddPixel
             | UpdatePixel | PixelStatus | PixelInbox | PixelSendSms | PixelArm | PixelAudio
-            | PixelEnd | Intelpark | GateNumber => unreachable!(),
+            | PixelEnd | Intelpark | GateNumber | SaveBoschDishwasher | SetBoschQuickPrograms | BoschDishwasher => unreachable!(),
         }
     }
 }
@@ -565,6 +588,7 @@ pub(super) async fn device_state(
 ) -> ApiResult<Value> {
     let (operation, args) = match kind {
         "tv" => (Operation::GetState, json!({ "deviceId": id })),
+        "bosch_dishwasher" => (Operation::BoschDishwasher, json!({ "deviceId": id })),
         "polaris_kettle" => (Operation::PolarisKettle, json!({ "deviceId": id })),
         "gate" => (
             Operation::Intelpark,

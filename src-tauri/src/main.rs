@@ -2,7 +2,27 @@
 
 fn main() {
     let mut startup = std::env::args_os().skip(1);
-    if startup.next().as_deref() == Some(std::ffi::OsStr::new("--headless")) {
+    let command = startup.next();
+    if command.as_deref() == Some(std::ffi::OsStr::new("--import-bosch")) {
+        let result = (|| {
+            let path = startup.next().ok_or("Missing frog.toml path")?;
+            let name = startup
+                .next()
+                .and_then(|v| v.into_string().ok())
+                .ok_or("Missing dishwasher name")?;
+            let address = startup
+                .next()
+                .and_then(|v| v.into_string().ok())
+                .ok_or("Missing dishwasher address")?;
+            frog_lib::import_bosch_profile(path.into(), name, address)
+        })();
+        if let Err(error) = result {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    if command.as_deref() == Some(std::ffi::OsStr::new("--headless")) {
         let Some(directory) = startup.next() else {
             eprintln!("Usage: frog --headless DATA_DIRECTORY");
             std::process::exit(2);

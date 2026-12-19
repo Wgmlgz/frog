@@ -6,7 +6,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { invoke } from '@/lib/frog-api'
-import { ChevronRight, Coffee, Lightbulb, Monitor, RefreshCw, Search, Smartphone, Tv2 } from 'lucide-react'
+import { ChevronRight, Coffee, Lightbulb, Monitor, RefreshCw, Search, Smartphone, Tv2, WashingMachine } from 'lucide-react'
+import { BoschSettings } from '../devices/bosch/BoschDishwasher'
 import FrogSettings from '../devices/frog/FrogSettings'
 import PixelSetup from '../devices/pixel/PixelSetup'
 import GateIcon from '../devices/gate/GateIcon'
@@ -24,6 +25,7 @@ const message = (error: unknown) => error instanceof Error ? error.message : Str
 
 export default function AddDeviceWizard({ onDone, onCancel, onAddGate }: { onDone: (device: Device) => void; onCancel: () => void; onAddGate: () => void }) {
   const [addingPixel, setAddingPixel] = useState(false)
+  const [addingBosch, setAddingBosch] = useState(false)
   const [addingFrog, setAddingFrog] = useState(false)
   const [selected, setSelected] = useState<Candidate | null>(null)
   const [name, setName] = useState('')
@@ -84,6 +86,7 @@ export default function AddDeviceWizard({ onDone, onCancel, onAddGate }: { onDon
   const cloudMatch = cloudStep?.status === 'ready' ? cloudStep.devices.find(device => device.did === String(selected?.device_id)) : null
   const SelectedIcon = selected ? candidateIcons[selected.kind] : null
 
+  if (addingBosch) return <BoschSettings onSaved={onDone} onCancel={() => setAddingBosch(false)} />
   if (addingPixel) return <PixelSetup onSaved={onDone} onCancel={() => setAddingPixel(false)} />
   if (addingFrog) return <FrogSettings onSaved={onDone} onCancel={() => setAddingFrog(false)} />
 
@@ -97,6 +100,9 @@ export default function AddDeviceWizard({ onDone, onCancel, onAddGate }: { onDon
       </Button>
       <Button variant="outline" className="h-auto bg-card flex w-full items-center justify-start gap-3 p-5 text-left font-semibold" onClick={() => setAddingPixel(true)}>
         <Smartphone size={21} />Pixel Call Server<ChevronRight size={18} className="ml-auto" />
+      </Button>
+      <Button variant="outline" className="h-auto bg-card flex w-full items-center justify-start gap-3 p-5 text-left font-semibold" onClick={() => setAddingBosch(true)}>
+        <WashingMachine size={21} />Bosch dishwasher<ChevronRight size={18} className="ml-auto" />
       </Button>
       {!!accounts.data?.length && <Card className="gap-0 space-y-3 p-5">
         <div><h2 className="font-semibold">Saved Xiaomi account</h2>
