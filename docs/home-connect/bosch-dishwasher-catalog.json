@@ -1,0 +1,720 @@
+{
+  "fullOptionSet": false,
+  "features": {
+    "1": {
+      "available": true,
+      "key": "deactivate_wi_fi",
+      "kind": "command",
+      "name": "BSH.Common.Command.DeactivateWiFi"
+    },
+    "15": {
+      "available": true,
+      "key": "remote_control_level",
+      "kind": "setting",
+      "name": "BSH.Common.Setting.RemoteControlLevel",
+      "values": {
+        "0": "Monitoring",
+        "1": "ManualRemoteStart",
+        "2": "PermanentRemoteStart"
+      }
+    },
+    "16": {
+      "available": true,
+      "key": "reject_event",
+      "kind": "command",
+      "name": "BSH.Common.Command.RejectEvent"
+    },
+    "21": {
+      "key": "software_update_available",
+      "kind": "event",
+      "name": "BSH.Common.Event.SoftwareUpdateAvailable",
+      "values": {
+        "0": "Off",
+        "1": "Present",
+        "2": "Confirmed"
+      }
+    },
+    "256": {
+      "key": "active_program",
+      "kind": "activeProgram",
+      "name": "BSH.Common.Root.ActiveProgram"
+    },
+    "257": {
+      "key": "selected_program",
+      "kind": "selectedProgram",
+      "name": "BSH.Common.Root.SelectedProgram"
+    },
+    "258": {
+      "key": "status_list",
+      "kind": "other",
+      "name": "BSH.Common.Root.StatusList"
+    },
+    "259": {
+      "key": "setting_list",
+      "kind": "other",
+      "name": "BSH.Common.Root.SettingList"
+    },
+    "260": {
+      "key": "event_list",
+      "kind": "other",
+      "name": "BSH.Common.Root.EventList"
+    },
+    "261": {
+      "key": "command_list",
+      "kind": "other",
+      "name": "BSH.Common.Root.CommandList"
+    },
+    "262": {
+      "key": "option_list",
+      "kind": "other",
+      "name": "BSH.Common.Root.OptionList"
+    },
+    "263": {
+      "key": "program_group",
+      "kind": "other",
+      "name": "BSH.Common.Root.ProgramGroup"
+    },
+    "3": {
+      "available": true,
+      "key": "allow_backend_connection",
+      "kind": "setting",
+      "name": "BSH.Common.Setting.AllowBackendConnection"
+    },
+    "32771": {
+      "available": true,
+      "key": "handling",
+      "kind": "status",
+      "name": "BSH.Common.Status.Favorite.Handling",
+      "values": {
+        "0": "AsList",
+        "1": "AsButtons"
+      }
+    },
+    "32772": {
+      "available": true,
+      "key": "program_name",
+      "kind": "option",
+      "name": "BSH.Common.Option.ProgramName"
+    },
+    "32773": {
+      "available": true,
+      "key": "base_program",
+      "kind": "option",
+      "name": "BSH.Common.Option.BaseProgram"
+    },
+    "32824": {
+      "available": true,
+      "key": "favorite_001_functionality",
+      "kind": "setting",
+      "name": "BSH.Common.Setting.Favorite.001.Functionality",
+      "values": {
+        "0": "Off",
+        "1": "Program"
+      }
+    },
+    "32825": {
+      "available": true,
+      "key": "favorite_001_name",
+      "kind": "setting",
+      "name": "BSH.Common.Setting.Favorite.001.Name"
+    },
+    "32826": {
+      "available": true,
+      "key": "favorite_001_program",
+      "kind": "setting",
+      "name": "BSH.Common.Setting.Favorite.001.Program"
+    },
+    "32828": {
+      "available": true,
+      "key": "favorite_001",
+      "kind": "program",
+      "name": "BSH.Common.Program.Favorite.001"
+    },
+    "4096": {
+      "available": true,
+      "key": "program_phase",
+      "kind": "status",
+      "name": "Dishcare.Dishwasher.Status.ProgramPhase",
+      "values": {
+        "0": "None",
+        "1": "PreRinse",
+        "2": "MainWash",
+        "3": "FinalRinse",
+        "4": "Drying"
+      }
+    },
+    "4101": {
+      "available": true,
+      "key": "silence_on_demand_remaining_time",
+      "kind": "status",
+      "name": "Dishcare.Dishwasher.Status.SilenceOnDemandRemainingTime"
+    },
+    "4145": {
+      "available": true,
+      "key": "remaining_program_runs",
+      "kind": "status",
+      "name": "Dishcare.Dishwasher.Status.MachineCareReminder.RemainingProgramRuns"
+    },
+    "4354": {
+      "available": true,
+      "key": "rinse_aid",
+      "kind": "setting",
+      "name": "Dishcare.Dishwasher.Setting.RinseAid",
+      "values": {
+        "0": "Off",
+        "1": "R01",
+        "2": "R02",
+        "3": "R03",
+        "4": "R04",
+        "5": "R05",
+        "6": "R06"
+      }
+    },
+    "4355": {
+      "available": true,
+      "key": "sensitivity_turbidity",
+      "kind": "setting",
+      "name": "Dishcare.Dishwasher.Setting.SensitivityTurbidity",
+      "values": {
+        "0": "Standard",
+        "1": "Sensitive",
+        "2": "VerySensitive"
+      }
+    },
+    "4356": {
+      "available": true,
+      "key": "extra_dry",
+      "kind": "setting",
+      "name": "Dishcare.Dishwasher.Setting.ExtraDry"
+    },
+    "4357": {
+      "available": true,
+      "key": "hot_water",
+      "kind": "setting",
+      "name": "Dishcare.Dishwasher.Setting.HotWater",
+      "values": {
+        "0": "ColdWater",
+        "1": "HotWater"
+      }
+    },
+    "4363": {
+      "available": true,
+      "key": "eco_as_default",
+      "kind": "setting",
+      "name": "Dishcare.Dishwasher.Setting.EcoAsDefault",
+      "values": {
+        "0": "LastProgram",
+        "1": "EcoAsDefault"
+      }
+    },
+    "4364": {
+      "available": true,
+      "key": "sound_level_signal",
+      "kind": "setting",
+      "name": "Dishcare.Dishwasher.Setting.SoundLevelSignal",
+      "values": {
+        "0": "Off",
+        "1": "Low",
+        "2": "Medium",
+        "3": "High"
+      }
+    },
+    "4367": {
+      "available": true,
+      "key": "water_hardness",
+      "kind": "setting",
+      "name": "Dishcare.Dishwasher.Setting.WaterHardness",
+      "values": {
+        "0": "H00",
+        "1": "H01",
+        "2": "H02",
+        "3": "H03",
+        "4": "H04",
+        "5": "H05",
+        "6": "H06",
+        "7": "H07"
+      }
+    },
+    "4378": {
+      "available": true,
+      "key": "info_light",
+      "kind": "setting",
+      "name": "Dishcare.Dishwasher.Setting.InfoLight"
+    },
+    "4382": {
+      "available": true,
+      "key": "silence_on_demand_default_time",
+      "kind": "setting",
+      "name": "Dishcare.Dishwasher.Setting.SilenceOnDemandDefaultTime"
+    },
+    "4384": {
+      "available": true,
+      "key": "speed_on_demand",
+      "kind": "setting",
+      "name": "Dishcare.Dishwasher.Setting.SpeedOnDemand"
+    },
+    "46": {
+      "key": "confirm_permanent_remote_start",
+      "kind": "event",
+      "name": "BSH.Common.Event.ConfirmPermanentRemoteStart",
+      "values": {
+        "0": "Off",
+        "1": "Present",
+        "2": "Confirmed"
+      }
+    },
+    "4608": {
+      "key": "internal_error",
+      "kind": "event",
+      "name": "Dishcare.Dishwasher.Event.InternalError",
+      "values": {
+        "0": "Off",
+        "1": "Present",
+        "2": "Confirmed"
+      }
+    },
+    "4609": {
+      "key": "check_filter_system",
+      "kind": "event",
+      "name": "Dishcare.Dishwasher.Event.CheckFilterSystem",
+      "values": {
+        "0": "Off",
+        "1": "Present",
+        "2": "Confirmed"
+      }
+    },
+    "4610": {
+      "key": "draining_not_possible",
+      "kind": "event",
+      "name": "Dishcare.Dishwasher.Event.DrainingNotPossible",
+      "values": {
+        "0": "Off",
+        "1": "Present",
+        "2": "Confirmed"
+      }
+    },
+    "4611": {
+      "key": "drain_pump_blocked",
+      "kind": "event",
+      "name": "Dishcare.Dishwasher.Event.DrainPumpBlocked",
+      "values": {
+        "0": "Off",
+        "1": "Present",
+        "2": "Confirmed"
+      }
+    },
+    "4612": {
+      "key": "waterheater_calcified",
+      "kind": "event",
+      "name": "Dishcare.Dishwasher.Event.WaterheaterCalcified",
+      "values": {
+        "0": "Off",
+        "1": "Present",
+        "2": "Confirmed"
+      }
+    },
+    "4613": {
+      "key": "low_voltage",
+      "kind": "event",
+      "name": "Dishcare.Dishwasher.Event.LowVoltage",
+      "values": {
+        "0": "Off",
+        "1": "Present",
+        "2": "Confirmed"
+      }
+    },
+    "4624": {
+      "key": "salt_lack",
+      "kind": "event",
+      "name": "Dishcare.Dishwasher.Event.SaltLack",
+      "values": {
+        "0": "Off",
+        "1": "Present",
+        "2": "Confirmed"
+      }
+    },
+    "4625": {
+      "key": "rinse_aid_lack",
+      "kind": "event",
+      "name": "Dishcare.Dishwasher.Event.RinseAidLack",
+      "values": {
+        "0": "Off",
+        "1": "Present",
+        "2": "Confirmed"
+      }
+    },
+    "4626": {
+      "key": "salt_nearly_empty",
+      "kind": "event",
+      "name": "Dishcare.Dishwasher.Event.SaltNearlyEmpty",
+      "values": {
+        "0": "Off",
+        "1": "Present",
+        "2": "Confirmed"
+      }
+    },
+    "4627": {
+      "key": "rinse_aid_nearly_empty",
+      "kind": "event",
+      "name": "Dishcare.Dishwasher.Event.RinseAidNearlyEmpty",
+      "values": {
+        "0": "Off",
+        "1": "Present",
+        "2": "Confirmed"
+      }
+    },
+    "4628": {
+      "key": "machine_care_reminder",
+      "kind": "event",
+      "name": "Dishcare.Dishwasher.Event.MachineCareReminder",
+      "values": {
+        "0": "Off",
+        "1": "Present",
+        "2": "Confirmed"
+      }
+    },
+    "4655": {
+      "key": "machine_care_and_filter_cleaning_reminder",
+      "kind": "event",
+      "name": "Dishcare.Dishwasher.Event.MachineCareAndFilterCleaningReminder",
+      "values": {
+        "0": "Off",
+        "1": "Present",
+        "2": "Confirmed"
+      }
+    },
+    "4660": {
+      "key": "smart_filter_cleaning_reminder",
+      "kind": "event",
+      "name": "Dishcare.Dishwasher.Event.SmartFilterCleaningReminder",
+      "values": {
+        "0": "Off",
+        "1": "Present",
+        "2": "Confirmed"
+      }
+    },
+    "5": {
+      "available": true,
+      "key": "backend_connected",
+      "kind": "status",
+      "name": "BSH.Common.Status.BackendConnected"
+    },
+    "512": {
+      "available": true,
+      "key": "abort_program",
+      "kind": "command",
+      "name": "BSH.Common.Command.AbortProgram"
+    },
+    "5121": {
+      "available": true,
+      "key": "extra_dry_5121",
+      "kind": "option",
+      "name": "Dishcare.Dishwasher.Option.ExtraDry"
+    },
+    "5123": {
+      "available": true,
+      "key": "hygiene_plus",
+      "kind": "option",
+      "name": "Dishcare.Dishwasher.Option.HygienePlus"
+    },
+    "5124": {
+      "available": true,
+      "key": "half_load",
+      "kind": "option",
+      "name": "Dishcare.Dishwasher.Option.HalfLoad"
+    },
+    "5127": {
+      "available": true,
+      "key": "vario_speed_plus",
+      "kind": "option",
+      "name": "Dishcare.Dishwasher.Option.VarioSpeedPlus"
+    },
+    "5136": {
+      "available": true,
+      "key": "silence_on_demand",
+      "kind": "option",
+      "name": "Dishcare.Dishwasher.Option.SilenceOnDemand"
+    },
+    "517": {
+      "available": true,
+      "key": "remote_control_start_allowed",
+      "kind": "status",
+      "name": "BSH.Common.Status.RemoteControlStartAllowed"
+    },
+    "523": {
+      "available": true,
+      "key": "remote_control_active",
+      "kind": "status",
+      "name": "BSH.Common.Status.RemoteControlActive"
+    },
+    "525": {
+      "key": "aqua_stop_occured",
+      "kind": "event",
+      "name": "BSH.Common.Event.AquaStopOccured",
+      "values": {
+        "0": "Off",
+        "1": "Present",
+        "2": "Confirmed"
+      }
+    },
+    "527": {
+      "available": true,
+      "key": "door_state",
+      "kind": "status",
+      "name": "BSH.Common.Status.DoorState",
+      "values": {
+        "0": "Open",
+        "1": "Closed"
+      }
+    },
+    "539": {
+      "available": true,
+      "key": "power_state",
+      "kind": "setting",
+      "name": "BSH.Common.Setting.PowerState",
+      "values": {
+        "1": "Off",
+        "2": "On"
+      }
+    },
+    "540": {
+      "key": "program_finished",
+      "kind": "event",
+      "name": "BSH.Common.Event.ProgramFinished",
+      "values": {
+        "0": "Off",
+        "1": "Present",
+        "2": "Confirmed"
+      }
+    },
+    "542": {
+      "available": true,
+      "key": "program_progress",
+      "kind": "option",
+      "name": "BSH.Common.Option.ProgramProgress"
+    },
+    "543": {
+      "key": "low_water_pressure",
+      "kind": "event",
+      "name": "BSH.Common.Event.LowWaterPressure",
+      "values": {
+        "0": "Off",
+        "1": "Present",
+        "2": "Confirmed"
+      }
+    },
+    "544": {
+      "available": true,
+      "key": "remaining_program_time",
+      "kind": "option",
+      "name": "BSH.Common.Option.RemainingProgramTime"
+    },
+    "545": {
+      "key": "program_aborted",
+      "kind": "event",
+      "name": "BSH.Common.Event.ProgramAborted",
+      "values": {
+        "0": "Off",
+        "1": "Present",
+        "2": "Confirmed"
+      }
+    },
+    "549": {
+      "available": true,
+      "key": "remaining_program_time_is_estimated",
+      "kind": "option",
+      "name": "BSH.Common.Option.RemainingProgramTimeIsEstimated"
+    },
+    "552": {
+      "available": true,
+      "key": "operation_state",
+      "kind": "status",
+      "name": "BSH.Common.Status.OperationState",
+      "values": {
+        "0": "Inactive",
+        "1": "Ready",
+        "2": "DelayedStart",
+        "3": "Run",
+        "4": "Pause",
+        "5": "ActionRequired",
+        "6": "Finished",
+        "7": "Error",
+        "8": "Aborting"
+      }
+    },
+    "553": {
+      "available": true,
+      "key": "apply_factory_reset",
+      "kind": "command",
+      "name": "BSH.Common.Command.ApplyFactoryReset"
+    },
+    "555": {
+      "available": true,
+      "key": "deactivate_remote_control_start",
+      "kind": "command",
+      "name": "BSH.Common.Command.DeactivateRemoteControlStart"
+    },
+    "556": {
+      "available": true,
+      "key": "set_water_hardness",
+      "kind": "command",
+      "name": "BSH.Common.Command.SetWaterHardness"
+    },
+    "558": {
+      "available": true,
+      "key": "start_in_relative",
+      "kind": "option",
+      "name": "BSH.Common.Option.StartInRelative"
+    },
+    "561": {
+      "available": true,
+      "key": "energy_forecast",
+      "kind": "option",
+      "name": "BSH.Common.Option.EnergyForecast"
+    },
+    "562": {
+      "available": true,
+      "key": "water_forecast",
+      "kind": "option",
+      "name": "BSH.Common.Option.WaterForecast"
+    },
+    "577": {
+      "key": "connect_local_wi_fi",
+      "kind": "event",
+      "name": "BSH.Common.Event.ConnectLocalWiFi",
+      "values": {
+        "0": "Off",
+        "1": "Present",
+        "2": "Confirmed"
+      }
+    },
+    "592": {
+      "available": true,
+      "key": "software_update_transaction_id",
+      "kind": "status",
+      "name": "BSH.Common.Status.SoftwareUpdateTransactionID"
+    },
+    "593": {
+      "key": "software_download_available",
+      "kind": "event",
+      "name": "BSH.Common.Event.SoftwareDownloadAvailable",
+      "values": {
+        "0": "Off",
+        "1": "Present",
+        "2": "Confirmed"
+      }
+    },
+    "594": {
+      "available": true,
+      "key": "allow_software_download",
+      "kind": "command",
+      "name": "BSH.Common.Command.AllowSoftwareDownload"
+    },
+    "595": {
+      "key": "software_update_successful",
+      "kind": "event",
+      "name": "BSH.Common.Event.SoftwareUpdateSuccessful",
+      "values": {
+        "0": "Off",
+        "1": "Present",
+        "2": "Confirmed"
+      }
+    },
+    "6": {
+      "available": true,
+      "key": "acknowledge_event",
+      "kind": "command",
+      "name": "BSH.Common.Command.AcknowledgeEvent"
+    },
+    "611": {
+      "available": true,
+      "key": "allow_software_update",
+      "kind": "command",
+      "name": "BSH.Common.Command.AllowSoftwareUpdate"
+    },
+    "614": {
+      "available": true,
+      "key": "error_codes_list",
+      "kind": "status",
+      "name": "BSH.Common.Status.ErrorCodesList"
+    },
+    "615": {
+      "available": false,
+      "key": "started",
+      "kind": "status",
+      "name": "BSH.Common.Status.Program.All.Count.Started"
+    },
+    "625": {
+      "available": true,
+      "key": "latest",
+      "kind": "status",
+      "name": "BSH.Common.Status.ProgramSessionSummary.Latest"
+    },
+    "626": {
+      "available": true,
+      "key": "end_trigger",
+      "kind": "status",
+      "name": "BSH.Common.Status.ProgramRunDetail.EndTrigger",
+      "values": {
+        "0": "ProgramFinished",
+        "1": "ProgramAbortedByUser",
+        "2": "ProgramAbortedByAppliance",
+        "3": "ProgramAbortedByApplianceCriticalError"
+      }
+    },
+    "631": {
+      "available": true,
+      "key": "auto_smart_start_enabled",
+      "kind": "setting",
+      "name": "BSH.Common.Setting.SmartEnergyService.AutoSmartStartEnabled"
+    },
+    "632": {
+      "available": true,
+      "key": "smart_start_enabled",
+      "kind": "option",
+      "name": "BSH.Common.Option.SmartEnergyService.SmartStartEnabled"
+    },
+    "8192": {
+      "available": true,
+      "key": "intensiv70",
+      "kind": "program",
+      "name": "Dishcare.Dishwasher.Program.Intensiv70"
+    },
+    "8195": {
+      "available": true,
+      "key": "auto2",
+      "kind": "program",
+      "name": "Dishcare.Dishwasher.Program.Auto2"
+    },
+    "8196": {
+      "available": true,
+      "key": "eco50",
+      "kind": "program",
+      "name": "Dishcare.Dishwasher.Program.Eco50"
+    },
+    "8200": {
+      "available": true,
+      "key": "pre_rinse",
+      "kind": "program",
+      "name": "Dishcare.Dishwasher.Program.PreRinse"
+    },
+    "8202": {
+      "available": true,
+      "key": "night_wash",
+      "kind": "program",
+      "name": "Dishcare.Dishwasher.Program.NightWash"
+    },
+    "8203": {
+      "available": true,
+      "key": "quick65",
+      "kind": "program",
+      "name": "Dishcare.Dishwasher.Program.Quick65"
+    },
+    "8215": {
+      "available": true,
+      "key": "machine_care",
+      "kind": "program",
+      "name": "Dishcare.Dishwasher.Program.MachineCare"
+    }
+  }
+}

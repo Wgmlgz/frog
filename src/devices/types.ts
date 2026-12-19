@@ -4,7 +4,7 @@ export type Device = {
   type: 'tv' | 'bedside_lamp' | 'color_bulb' | 'gate' | 'polaris_kettle' | 'bosch_dishwasher' | 'frog' | 'pixel'
   address: string
   quick_programs?: [number, number]
-  quick_temperatures?: [number, number, number]
+  quick_temperatures?: [number, number]
 }
 
 export function isLamp(device: Device) {

@@ -1,4 +1,4 @@
-import ConfirmAction from '@/components/ConfirmAction'
+import RemoveDeviceButton from '../RemoveDeviceButton'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -81,10 +81,7 @@ export default function GatePanel({ device, onRemove, isRemoving, onAccount }: {
     <TabsContent value="settings">
       <Card asChild className="flex-row flex-wrap gap-2 p-4"><section>
         <Button variant="outline" className="px-3 py-2 text-sm" onClick={onAccount}>Intelpark account</Button>
-        <ConfirmAction title="Remove device?" label="Remove device" destructive
-          description={`Remove ${name} from Frog.`} onConfirm={onRemove}>
-          <Button variant="outline" className="text-destructive" disabled={isRemoving}>Remove device</Button>
-        </ConfirmAction>
+        <RemoveDeviceButton description={`Remove ${name} from Frog.`} disabled={isRemoving} onRemove={onRemove} />
       </section></Card>
     </TabsContent>
   </Tabs>

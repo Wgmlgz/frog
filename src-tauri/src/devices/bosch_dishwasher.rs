@@ -7,6 +7,7 @@ use std::{
     collections::BTreeMap,
     net::{Ipv4Addr, SocketAddr, TcpStream},
     path::Path,
+    sync::OnceLock,
     time::{Duration, Instant},
 };
 use tungstenite::{client::client, Message, WebSocket};
@@ -20,19 +21,20 @@ pub(crate) struct BoschConfig {
     identifier: String,
     key: String,
     key_type: String,
+    #[serde(deserialize_with = "deserialize_profile")]
     profile: Profile,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) quick_programs: Option<[u32; 2]>,
 }
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Profile {
     full_option_set: bool,
     features: BTreeMap<String, Feature>,
 }
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Deserialize, PartialEq, Serialize)]
 struct Feature {
     name: String,
     key: String,
@@ -42,7 +44,39 @@ struct Feature {
     values: Option<BTreeMap<String, String>>,
 }
 
+const BUNDLED_PROFILE_ID: &str = "bosch-dishwasher-v1";
+
+fn bundled_profile() -> &'static Profile {
+    static PROFILE: OnceLock<Profile> = OnceLock::new();
+    PROFILE.get_or_init(|| {
+        serde_json::from_str(include_str!("../../../docs/home-connect/bosch-dishwasher-catalog.json"))
+            .expect("Bundled Bosch dishwasher catalog must be valid")
+    })
+}
+
+fn deserialize_profile<'de, D>(deserializer: D) -> Result<Profile, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum StoredProfile {
+        Reference(String),
+        Inline(Profile),
+    }
+
+    match StoredProfile::deserialize(deserializer)? {
+        StoredProfile::Reference(id) if id == BUNDLED_PROFILE_ID => Ok(bundled_profile().clone()),
+        StoredProfile::Reference(_) => Err(serde::de::Error::custom("Unknown Bosch dishwasher catalog")),
+        StoredProfile::Inline(profile) => Ok(profile),
+    }
+}
+
 impl BoschConfig {
+    pub(crate) fn bundled_profile_id(&self) -> Option<&'static str> {
+        (self.profile == *bundled_profile()).then_some(BUNDLED_PROFILE_ID)
+    }
+
     fn key_bytes(&self) -> Result<Zeroizing<Vec<u8>>, String> {
         URL_SAFE_NO_PAD
             .decode(self.key.trim_end_matches('='))

@@ -1,10 +1,11 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import {
   AlertCircle, CheckCircle2, Clock, DoorClosed, DoorOpen, Leaf, List, Pause, Play,
-  Power, Radio, RefreshCw, Settings2, Square, Trash2, WashingMachine,
+  Power, Radio, RefreshCw, Settings2, Square, WashingMachine,
 } from 'lucide-react'
 import { useState } from 'react'
 import ConfirmAction from '@/components/ConfirmAction'
+import RemoveDeviceButton from '../RemoveDeviceButton'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -12,6 +13,7 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { invoke } from '@/lib/frog-api'
+import { isDishwasherRunning } from '../device-status'
 import type { Device } from '../types'
 
 type Scalar = string | number | boolean | null
@@ -184,7 +186,7 @@ export default function BoschDishwasher({ device, onUpdated, onRemove, isRemovin
   const paused = state === 'Pause' || state === 'Paused'
   const ending = state === 'Aborting'
   const delayed = state === 'DelayedStart'
-  const running = ['Run', 'Running', 'Pause', 'Paused', 'DelayedStart', 'ActionRequired', 'Aborting'].includes(state ?? '')
+  const running = isDishwasherRunning(state)
   const failed = state === 'Error' || status.isError
   const canStart = fields?.remote_control_start_allowed === true && !doorOpen && !failed
   const busy = control.isPending || status.isFetching
@@ -299,10 +301,8 @@ export default function BoschDishwasher({ device, onUpdated, onRemove, isRemovin
         </Card>
       </>}
       <BoschSettings key={device.address + device.name} device={device} onSaved={() => { onUpdated(); void status.refetch() }} />
-      <ConfirmAction title="Remove this dishwasher from Frog?" description="You can add it again with its local profile."
-        label="Remove dishwasher" destructive onConfirm={onRemove}>
-        <Button variant="outline" disabled={isRemoving}><Trash2 />Remove dishwasher</Button>
-      </ConfirmAction>
+      <RemoveDeviceButton title="Remove this dishwasher from Frog?" description="You can add it again with its local profile."
+        disabled={isRemoving} onRemove={onRemove} />
     </TabsContent>
   </Tabs>
 }

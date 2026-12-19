@@ -33,8 +33,22 @@ const NIGHT_LIGHT: u8 = 50;
 const NIGHT_COLOR: u8 = 66;
 const PING: u8 = 255;
 
-fn default_quick_temperatures() -> [u8; 3] {
-    [70, 80, 100]
+fn default_quick_temperatures() -> [u8; 2] {
+    [70, 100]
+}
+
+fn quick_temperature_pair(temperatures: &[u8]) -> Result<[u8; 2], &'static str> {
+    match temperatures {
+        [first, last] | [first, _, last] => Ok([*first, *last]),
+        _ => Err("Expected two kettle quick temperatures"),
+    }
+}
+
+fn deserialize_quick_temperatures<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<[u8; 2], D::Error> {
+    let temperatures = Vec::<u8>::deserialize(deserializer)?;
+    quick_temperature_pair(&temperatures).map_err(serde::de::Error::custom)
 }
 
 fn valid_target(temperature: u8) -> bool {
@@ -47,8 +61,11 @@ pub(crate) struct KettleConfig {
     pub mac: String,
     model_id: u16,
     token: String,
-    #[serde(default = "default_quick_temperatures")]
-    pub quick_temperatures: [u8; 3],
+    #[serde(
+        default = "default_quick_temperatures",
+        deserialize_with = "deserialize_quick_temperatures"
+    )]
+    pub quick_temperatures: [u8; 2],
 }
 
 impl KettleConfig {
@@ -582,8 +599,9 @@ pub(crate) async fn add_polaris_kettle(
 pub(crate) fn set_kettle_quick_temperatures(
     app: AppHandle,
     device_id: String,
-    temperatures: [u8; 3],
+    temperatures: Vec<u8>,
 ) -> Result<(), String> {
+    let temperatures = quick_temperature_pair(&temperatures)?;
     config::update(&app, |store| {
         let DeviceSettings::PolarisKettle(settings) = &mut store.device_mut(&device_id)?.settings else {
             return Err("Selected device is not a Polaris kettle".into());

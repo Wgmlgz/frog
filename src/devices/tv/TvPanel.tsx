@@ -1,4 +1,4 @@
-import ConfirmAction from '@/components/ConfirmAction'
+import RemoveDeviceButton from '../RemoveDeviceButton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Slider } from '@/components/ui/slider'
 import { Label } from '@/components/ui/label'
@@ -10,7 +10,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { invoke } from '@/lib/frog-api'
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bluetooth, CircleHelp,
-  Home, Info, ListVideo, Minus, Plus, Power, Settings2, Trash2,
+  Home, Info, ListVideo, Minus, Plus, Power, Settings2,
   Volume2, VolumeX,
 } from 'lucide-react'
 import { useState } from 'react'
@@ -108,6 +108,7 @@ export default function TvPanel({ deviceId, onUpdated, onRemove, isRemoving }: {
   })
   const run = (command: string, args?: Record<string, unknown>) => action.mutate({ command, args })
   const send = (button: string) => remote.mutate(button)
+  const pressOk = () => send('ENTER')
   const volume = draft ?? state.data?.volume ?? 0
   const connectedHeadphones = devices.data?.find(device =>
     device.address.toLowerCase() === config.data?.preferred_bluetooth_address.toLowerCase())
@@ -138,15 +139,16 @@ export default function TvPanel({ deviceId, onUpdated, onRemove, isRemoving }: {
             </div>
           </Card>
           <Card className="gap-0 p-4">
-            <div className="grid grid-cols-2 gap-2">
-              <Button variant={state.data?.sound_output === 'tv_speaker' ? 'secondary' : 'outline'} aria-pressed={state.data?.sound_output === 'tv_speaker'} className="min-h-14 min-w-0 px-2 text-xs"
+            <div className="grid grid-cols-3 gap-2">
+              <Button variant={state.data?.sound_output === 'tv_speaker' ? 'secondary' : 'outline'} aria-pressed={state.data?.sound_output === 'tv_speaker'} className="min-h-14 min-w-0 gap-1 text-xs has-[>svg]:px-2"
                 disabled={action.isPending} onClick={() => run('set_output', { output: 'tv_speaker' })}>
-                <Volume2 size={18} /><span>TV speakers</span>
+                <Volume2 size={18} /><span className="whitespace-normal">TV speakers</span>
               </Button>
-              <Button variant={state.data?.sound_output === 'bt_soundbar' ? 'secondary' : 'outline'} aria-pressed={state.data?.sound_output === 'bt_soundbar'} className="min-h-14 min-w-0 px-2 text-xs"
+              <Button variant={state.data?.sound_output === 'bt_soundbar' ? 'secondary' : 'outline'} aria-pressed={state.data?.sound_output === 'bt_soundbar'} className="min-h-14 min-w-0 gap-1 text-xs has-[>svg]:px-2"
                 disabled={action.isPending} onClick={() => run('connect_headphones')}>
                 <Bluetooth size={18} /><span className="truncate">{connectedHeadphones?.name ?? 'Bluetooth headphones'}</span>
               </Button>
+              <Button variant="outline" className="min-h-14 min-w-0 px-2 text-xs" onClick={pressOk}>OK</Button>
             </div>
             <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
               <span className={`size-1.5 rounded-full ${connectedHeadphones?.state ? 'bg-foreground' : 'bg-muted-foreground'}`} />
@@ -170,7 +172,7 @@ export default function TvPanel({ deviceId, onUpdated, onRemove, isRemoving }: {
           <div className="mx-auto mb-3 grid w-44 grid-cols-3 gap-1.5 @2xl:col-start-1 @2xl:row-span-4 @2xl:row-start-2 @2xl:mb-0 @2xl:w-52 @2xl:self-center @2xl:[&_button]:min-h-12">
             <span /><RemoteButton label="Up" icon={<ArrowUp size={21} />} onClick={() => send('UP')} /><span />
             <RemoteButton label="Left" icon={<ArrowLeft size={21} />} onClick={() => send('LEFT')} />
-            <Button size="lg" className="min-h-10" onClick={() => send('ENTER')}>OK</Button>
+            <Button size="lg" className="min-h-10" onClick={pressOk}>OK</Button>
             <RemoteButton label="Right" icon={<ArrowRight size={21} />} onClick={() => send('RIGHT')} />
             <span /><RemoteButton label="Down" icon={<ArrowDown size={21} />} onClick={() => send('DOWN')} /><span />
           </div>
@@ -206,10 +208,8 @@ export default function TvPanel({ deviceId, onUpdated, onRemove, isRemoving }: {
           onUpdated()
         }} />}
         {config.error && <p className="text-sm text-destructive">{message(config.error)}</p>}
-        <ConfirmAction title="Remove device?" label="Remove device" destructive
-          description={`Remove ${config.data?.name ?? 'this TV'} from Frog.`} onConfirm={onRemove}>
-          <Button variant="outline" className="text-destructive" disabled={isRemoving}><Trash2 /> Remove device</Button>
-        </ConfirmAction>
+        <RemoveDeviceButton description={`Remove ${config.data?.name ?? 'this TV'} from Frog.`}
+          disabled={isRemoving} onRemove={onRemove} />
       </TabsContent>
     </Tabs>
   )

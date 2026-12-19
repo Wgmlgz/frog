@@ -324,6 +324,46 @@ pub(crate) async fn get_state(app: AppHandle, device_id: String) -> Result<Audio
         .await.map_err(|e| e.to_string())?
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum TvStatus {
+    Offline,
+    Connected,
+    Active,
+    Idle,
+}
+
+pub(crate) async fn tv_status(app: AppHandle, device_id: String) -> Result<TvStatus, String> {
+    let config = config::tv(&app, &device_id)?;
+    let ip = config.tv_ip.parse::<IpAddr>().map_err(|e| e.to_string())?;
+    if ip.is_unspecified() {
+        return Ok(TvStatus::Offline);
+    }
+    let mut reachable = false;
+    for port in [3001, 3000] {
+        let connection = tokio::net::TcpStream::connect((ip, port));
+        if matches!(tokio::time::timeout(Duration::from_secs(1), connection).await, Ok(Ok(_))) {
+            reachable = true;
+            break;
+        }
+    }
+    if !reachable {
+        return Ok(TvStatus::Offline);
+    }
+    if config.root_private_key.is_empty() {
+        return Ok(TvStatus::Connected);
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = luna_call(&app, &config, "com.webos.service.tvpower", "power/getPowerState", json!({}));
+        let power = state.as_ref().ok().and_then(|value| value["state"].as_str());
+        match power {
+            Some("Active" | "Power On") => TvStatus::Active,
+            Some("Power Off" | "Suspend" | "Active Standby" | "Screen Off") => TvStatus::Idle,
+            _ => TvStatus::Connected,
+        }
+    }).await.map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub(crate) async fn set_volume(app: AppHandle, device_id: String, volume: u8) -> Result<AudioState, String> {
     if volume > 100 { return Err("Volume must be 0 to 100".into()); }

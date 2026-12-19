@@ -20,7 +20,7 @@ type KettleStatus = KettleState & HeatingProgress
 export const kettleTargetMin = 30
 export const kettleTargetMax = 100
 export const kettleTargetStep = 5
-export const defaultKettleQuickTemperatures: [number, number, number] = [70, 80, 100]
+export const defaultKettleQuickTemperatures: [number, number] = [70, 100]
 
 export function kettleStatusBackground(state: KettleStatus | undefined, isError: boolean) {
   if (state?.temperature == null || state.error || isError) return undefined

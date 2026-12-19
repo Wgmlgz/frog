@@ -296,7 +296,7 @@ export default function App() {
                 <Button variant="outline" size="lg" disabled={importConfig.isPending}><ClipboardPaste size={17} /> Import from clipboard</Button>
               </ConfirmAction>
             </div>
-            <p className="mt-3 text-xs leading-5 text-muted-foreground">The exported TOML includes device tokens, Xiaomi and Intelpark account sessions, Frog peer API tokens, and SSH private keys. Clear your clipboard after transferring it.</p>
+            <p className="mt-3 text-xs leading-5 text-muted-foreground">Exports use compressed text. You can import compressed text or plain TOML. Exports include device tokens, account sessions, Frog peer API tokens, and SSH private keys. Clear your clipboard after transferring it.</p>
           </Card>
         </div>}
       </div>

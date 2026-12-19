@@ -20,6 +20,8 @@ use tauri::{AppHandle, Manager};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use uuid::Uuid;
 
+mod clipboard;
+
 const VERSION: u32 = 1;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -133,7 +135,7 @@ pub(crate) struct DeviceSummary {
     device_type: &'static str,
     address: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    quick_temperatures: Option<[u8; 3]>,
+    quick_temperatures: Option<[u8; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     quick_programs: Option<[u32; 2]>,
 }
@@ -249,11 +251,27 @@ fn migrate_computer_entry(entry: &mut toml::Value) {
 }
 
 fn serialize(config: &AppConfig) -> Result<String, String> {
+    serialize_with_profiles(config, true)
+}
+
+fn serialize_with_profiles(config: &AppConfig, compact_profiles: bool) -> Result<String, String> {
     let mut document = toml::Value::try_from(config).map_err(|e| e.to_string())?;
     let devices = document
         .get_mut("devices")
         .and_then(toml::Value::as_array_mut)
         .ok_or("Could not serialize Frog devices")?;
+    if compact_profiles {
+        for (device, stored) in config.devices.iter().zip(devices.iter_mut()) {
+            if let DeviceSettings::BoschDishwasher(settings) = &device.settings {
+                if let Some(id) = settings.bundled_profile_id() {
+                    let profile = stored.get_mut("settings")
+                        .and_then(|settings| settings.get_mut("profile"))
+                        .ok_or("Could not serialize the Bosch dishwasher profile")?;
+                    *profile = toml::Value::String(id.into());
+                }
+            }
+        }
+    }
     for skipped in &config.skipped_devices {
         devices.insert(skipped.position.min(devices.len()), skipped.entry.clone());
     }
@@ -294,7 +312,8 @@ pub(crate) fn export_file(path: &Path) -> Result<String, String> {
 }
 
 fn export_file_unlocked(path: &Path) -> Result<String, String> {
-    serialize(&read_file_unlocked(path)?.unwrap_or_default())
+    // Keep the network config format compatible with Frog peers that predate catalog IDs.
+    serialize_with_profiles(&read_file_unlocked(path)?.unwrap_or_default(), false)
 }
 
 pub(crate) fn replace_file(
@@ -523,7 +542,7 @@ pub(crate) fn remove_device(app: AppHandle, device_id: String) -> Result<(), Str
 
 #[tauri::command]
 pub(crate) fn export_config_to_clipboard(app: AppHandle) -> Result<(), String> {
-    let content = serialize(&read(&app)?)?;
+    let content = clipboard::encode(&serialize(&read(&app)?)?)?;
     app.clipboard()
         .write_text(content)
         .map_err(|e| format!("Clipboard export failed: {e}"))
@@ -543,7 +562,7 @@ pub(crate) fn import_config_from_clipboard(app: AppHandle) -> Result<Vec<DeviceS
             .read_clipboard_text()
             .map_err(|e| format!("Clipboard import failed: {e}"))?
     };
-    let imported = parse(&content)?;
+    let imported = parse(&clipboard::decode(&content)?)?;
     let summaries = imported.devices.iter().map(DeviceSummary::from).collect();
     replace_file(&path(&app)?, &imported, None)?;
     refresh_after_replacement(&app);
@@ -620,6 +639,36 @@ fn migrate_files(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stores_matching_dishwasher_profiles_by_reference() {
+        let source = r#"
+version = 1
+[[devices]]
+id = "764981b2-d8c5-4db4-b0aa-75bdaeab15a4"
+name = "Dishwasher"
+[devices.settings]
+type = "bosch_dishwasher"
+ip = "192.168.1.5"
+identifier = "test-dishwasher"
+key = "AAAAAAAAAAAAAAAAAAAAAA"
+keyType = "tls"
+profile = "bosch-dishwasher-v1"
+"#;
+        let config = parse(source).unwrap();
+        assert_eq!(config.devices.len(), 1);
+        let compact = serialize(&config).unwrap();
+        assert!(compact.contains("profile = \"bosch-dishwasher-v1\""));
+        let expanded = serialize_with_profiles(&config, false).unwrap();
+        assert!(expanded.contains("[devices.settings.profile.features."));
+        assert_eq!(serialize(&parse(&expanded).unwrap()).unwrap(), compact);
+        let custom = if expanded.contains("fullOptionSet = true") {
+            expanded.replace("fullOptionSet = true", "fullOptionSet = false")
+        } else {
+            expanded.replace("fullOptionSet = false", "fullOptionSet = true")
+        };
+        assert!(serialize(&parse(&custom).unwrap()).unwrap().contains("[devices.settings.profile.features."));
+    }
 
     #[test]
     fn migrates_existing_device_assignments_to_one_default() {
@@ -817,13 +866,18 @@ token = "0123456789abcdef0123456789abcdef"
         let DeviceSettings::PolarisKettle(settings) = &mut config.devices[0].settings else {
             panic!("expected a kettle")
         };
-        assert_eq!(settings.quick_temperatures, [70, 80, 100]);
-        settings.quick_temperatures = [45, 80, 95];
+        assert_eq!(settings.quick_temperatures, [70, 100]);
+        settings.quick_temperatures = [45, 95];
         let saved = toml::to_string_pretty(&config).unwrap();
         let restored = parse(&saved).unwrap();
         let summary = DeviceSummary::from(&restored.devices[0]);
-        assert_eq!(summary.quick_temperatures, Some([45, 80, 95]));
-        assert!(parse(&format!("{legacy}quick_temperatures = [46, 80, 95]\n")).is_err());
+        assert_eq!(summary.quick_temperatures, Some([45, 95]));
+        let restored = parse(&format!("{legacy}quick_temperatures = [45, 80, 95]\n")).unwrap();
+        let summary = DeviceSummary::from(&restored.devices[0]);
+        assert_eq!(summary.quick_temperatures, Some([45, 95]));
+        assert!(parse(&format!("{legacy}quick_temperatures = [46, 95]\n")).is_err());
+        let malformed = parse(&format!("{legacy}quick_temperatures = [95]\n")).unwrap();
+        assert_eq!(malformed.skipped_devices.len(), 1);
     }
 
     #[test]

@@ -1,10 +1,11 @@
 import ConfirmAction from '@/components/ConfirmAction'
+import RemoveDeviceButton from '../RemoveDeviceButton'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { invoke } from '@/lib/frog-api'
-import { Battery, BatteryCharging, Moon, Power, RotateCw, Trash2, Zap } from 'lucide-react'
+import { Battery, BatteryCharging, Moon, Power, RotateCw, Zap } from 'lucide-react'
 import { useState } from 'react'
 import type { Device } from '../types'
 import FrogSettings, { type FrogConnection } from './FrogSettings'
@@ -118,10 +119,8 @@ export default function FrogPanel({ device, onUpdated, onRemove, isRemoving }: {
           setFeedback(undefined)
           setSection('controls')
         }} />}
-      <ConfirmAction title={`Remove ${device.name}?`} description="This removes the Frog entry and its saved API token."
-        label="Remove device" destructive onConfirm={onRemove}>
-        <Button variant="outline" className="text-destructive" disabled={busy}><Trash2 /> Remove device</Button>
-      </ConfirmAction>
+      <RemoveDeviceButton title={`Remove ${device.name}?`} description="This removes the Frog entry and its saved API token."
+        disabled={busy} onRemove={onRemove} />
     </TabsContent>
   </Tabs>
 }

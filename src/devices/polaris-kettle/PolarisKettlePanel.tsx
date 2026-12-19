@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import ConfirmAction from '@/components/ConfirmAction'
+import RemoveDeviceButton from '../RemoveDeviceButton'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
@@ -8,7 +8,7 @@ import { Slider } from '@/components/ui/slider'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { invoke } from '@/lib/frog-api'
-import { Clock, Flame, RefreshCw, Square, Thermometer, Trash2 } from 'lucide-react'
+import { Clock, Flame, RefreshCw, Square, Thermometer } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import type { Device } from '../types'
@@ -25,13 +25,14 @@ const settings = [
   ['night_light', 'Night light'],
 ] as const
 
+const iqBoilMode = 5
 const modes: Record<number, string> = {
   0: 'Idle',
   1: 'Boil',
   2: 'Boil and keep warm',
   3: 'Heat to temperature',
   4: 'Heat and keep warm',
-  5: 'IQ boil',
+  [iqBoilMode]: 'Boiling',
   6: 'Tea ceremony',
 }
 
@@ -106,8 +107,8 @@ function QuickTemperatureSettings({ device, onSave, disabled }: {
   const [draft, setDraft] = useState<string[] | null>(null)
   const saved = device.quick_temperatures ?? defaultKettleQuickTemperatures
   const values = draft ?? saved.map(String)
-  const [first, second, third] = values.map(Number)
-  const temperatures: QuickTemperatures = [first, second, third]
+  const [first, second] = values.map(Number)
+  const temperatures: QuickTemperatures = [first, second]
   const valid = temperatures.every(value =>
     value >= kettleTargetMin && value <= kettleTargetMax && value % kettleTargetStep === 0)
   const save = useMutation({
@@ -131,9 +132,9 @@ function QuickTemperatureSettings({ device, onSave, disabled }: {
       <fieldset className="min-w-0">
         <legend className="mb-1 text-sm font-semibold">Quick temperatures</legend>
         <p id="kettle-quick-help" className="mb-3 text-xs text-muted-foreground">
-          Set the three buttons on Main from {kettleTargetMin} to {kettleTargetMax} °C in steps of {kettleTargetStep} °C.
+          Set the two buttons on Main from {kettleTargetMin} to {kettleTargetMax} °C in steps of {kettleTargetStep} °C.
         </p>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2">
           {values.map((value, index) => <Label key={index} className="grid gap-2 text-xs">
             Button {index + 1} (°C)
             <Input type="number" min={kettleTargetMin} max={kettleTargetMax} step={kettleTargetStep} required
@@ -219,7 +220,7 @@ export default function PolarisKettlePanel({ device, onUpdated, onRemove, isRemo
           <fieldset className="min-w-0">
             <legend className="mb-2 text-sm font-medium">Heating mode</legend>
             <div className="grid grid-cols-2 gap-2">
-              {state.modes.filter(value => value !== 0).map(value =>
+              {state.modes.filter(value => value !== 0 && value !== iqBoilMode).map(value =>
                 <Button key={value} variant={mode === value ? 'default' : 'outline'}
                   className="h-auto min-h-11 whitespace-normal px-2 text-center" aria-pressed={mode === value}
                   disabled={disabled} onClick={() => setMode(value)}>{modes[value]}</Button>)}
@@ -297,10 +298,8 @@ export default function PolarisKettlePanel({ device, onUpdated, onRemove, isRemo
           onSave={channels => command.mutate({ type: 'night_color', channels })} />}
       </Card>}
       <div className="flex justify-end">
-        <ConfirmAction title="Remove device?" label="Remove device" destructive
-          description={`Remove ${device.name} from Frog.`} onConfirm={onRemove}>
-          <Button variant="outline" className="text-destructive" disabled={isRemoving || rename.isPending}><Trash2 /> Remove device</Button>
-        </ConfirmAction>
+        <RemoveDeviceButton description={`Remove ${device.name} from Frog.`}
+          disabled={isRemoving || rename.isPending} onRemove={onRemove} />
       </div>
     </TabsContent>
   </Tabs>

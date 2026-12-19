@@ -47,6 +47,7 @@ enum Operation {
     GetConfig,
     SaveConfig,
     GetState,
+    TvStatus,
     SetVolume,
     SetOutput,
     GetPairedDevices,
@@ -118,6 +119,7 @@ impl Call {
             | GetConfig
             | SaveConfig
             | GetState
+            | TvStatus
             | SetVolume
             | SetOutput
             | GetPairedDevices
@@ -381,6 +383,7 @@ impl Call {
             GetConfig => value(tv::get_config(app, arg!("deviceId"))),
             SaveConfig => value(tv::save_config(app, arg!("deviceId"), arg!("config"))),
             GetState => value(tv::get_state(app, arg!("deviceId")).await),
+            TvStatus => value(tv::tv_status(app, arg!("deviceId")).await),
             SetVolume => value(tv::set_volume(app, arg!("deviceId"), arg!("volume")).await),
             SetOutput => value(tv::set_output(app, arg!("deviceId"), arg!("output")).await),
             GetPairedDevices => value(tv::get_paired_devices(app, arg!("deviceId")).await),

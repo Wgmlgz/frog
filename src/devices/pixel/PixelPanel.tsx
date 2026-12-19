@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { invoke } from '@/lib/frog-api'
-import { BatteryCharging, MessageSquare, Phone, RefreshCw, Trash2 } from 'lucide-react'
+import { BatteryCharging, MessageSquare, Phone, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
-import ConfirmAction from '@/components/ConfirmAction'
+import RemoveDeviceButton from '../RemoveDeviceButton'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -225,12 +225,8 @@ export default function PixelPanel({ device, onUpdated, onRemove, isRemoving }: 
         </form>
       </Card>
       <div className="flex justify-end">
-        <ConfirmAction title="Remove this Pixel?" description={`Remove ${device.name} from Frog.`}
-          label="Remove device" destructive onConfirm={onRemove}>
-          <Button variant="outline" className="text-destructive" disabled={isRemoving || save.isPending}>
-            <Trash2 /> Remove device
-          </Button>
-        </ConfirmAction>
+        <RemoveDeviceButton title="Remove this Pixel?" description={`Remove ${device.name} from Frog.`}
+          disabled={isRemoving || save.isPending} onRemove={onRemove} />
       </div>
     </TabsContent>
   </Tabs>

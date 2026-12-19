@@ -32,7 +32,7 @@ function KitchenKettle({ device, onOpen }: { device: Device; onOpen: () => void 
         <span className="shrink-0 tabular-nums desktop:text-lg">{Number(data.temperature.toFixed(1))} °C</span>}
       <ChevronRight className="text-muted-foreground" aria-hidden="true" />
     </Button>
-    <div role="group" aria-label={`Heat water in ${device.name}`} className="grid grid-cols-3 gap-2">
+    <div role="group" aria-label={`Heat water in ${device.name}`} className="grid grid-cols-2 gap-2">
       {(device.quick_temperatures ?? defaultKettleQuickTemperatures).map((target, index) => {
         const mode = target === kettleTargetMax ? 1 : 3
         const available = !!data && data.modes.includes(mode) && !data.error && !isError && !command.isPending

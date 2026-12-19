@@ -1,4 +1,4 @@
-import ConfirmAction from '@/components/ConfirmAction'
+import RemoveDeviceButton from '../RemoveDeviceButton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import LampControlsCard from './LampControlsCard'
 import { activeLampRgb, confirmedLampState, type LampCommand, type LampState } from './lampState'
@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { invoke } from '@/lib/frog-api'
-import { RefreshCw, Trash2 } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
@@ -137,10 +137,8 @@ export default function BedsideLampPanel({ deviceId, onUpdated, onRemove, isRemo
           onClick={() => void state.refetch()} disabled={!config.data?.has_token || state.isFetching}>
           <RefreshCw size={15} /> Refresh lamp
         </Button>
-        <ConfirmAction title="Remove device?" label="Remove device" destructive
-          description={`Remove ${config.data?.name ?? 'this lamp'} from Frog.`} onConfirm={onRemove}>
-          <Button variant="outline" className="text-destructive" disabled={isRemoving}><Trash2 /> Remove device</Button>
-        </ConfirmAction>
+        <RemoveDeviceButton description={`Remove ${config.data?.name ?? 'this lamp'} from Frog.`}
+          disabled={isRemoving} onRemove={onRemove} />
       </div>
     </TabsContent>
   </Tabs>
