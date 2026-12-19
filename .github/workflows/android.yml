@@ -50,7 +50,10 @@ jobs:
       - name: Install Android SDK packages
         run: |
           sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
-          echo "NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+          ndk_home="$ANDROID_HOME/ndk/28.2.13676358"
+          echo "NDK_HOME=$ndk_home" >> "$GITHUB_ENV"
+          # Vendored OpenSSL's default target-prefixed ranlib is absent from this NDK.
+          echo "RANLIB_aarch64_linux_android=$ndk_home/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ranlib" >> "$GITHUB_ENV"
 
       - uses: dtolnay/rust-toolchain@stable
         with:
