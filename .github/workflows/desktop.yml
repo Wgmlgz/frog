@@ -47,6 +47,18 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      - name: Set up native Perl for vendored OpenSSL
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install strawberryperl --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $perl = 'C:\Strawberry\perl\bin\perl.exe'
+          & $perl -MIPC::Cmd -MLocale::Maketext::Simple -e 'print "$^O\n"'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "OPENSSL_SRC_PERL=$perl" >> $env:GITHUB_ENV
+
       - name: Linux build dependencies
         if: runner.os == 'Linux'
         run: |
