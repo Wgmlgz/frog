@@ -351,10 +351,10 @@ async fn run(
                 }
                 let _ = registered.send(connected || !host);
             }
-            Some((_, stream)) = incoming.next() => {
+            Some((peer, stream)) = incoming.next() => {
                 if requests.len() < 16 {
                     let controller = Arc::clone(&controller);
-                    requests.spawn(server::serve_stream(stream.compat(), controller, false));
+                    requests.spawn(server::serve_stream(stream.compat(), controller, peer));
                 }
             }
             _ = requests.join_next(), if !requests.is_empty() => {}

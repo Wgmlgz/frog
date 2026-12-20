@@ -380,7 +380,7 @@ async fn serve(listener: TcpListener, path: PathBuf, controller: Arc<Controller>
                                 StatusCode::NOT_FOUND, json!({"error": "Frog relay is unavailable"}),
                             ))
                         } else if local_api {
-                            respond(&controller, &path, request, source.ip().is_loopback()).await
+                            respond(&controller, &path, request, source.ip().is_loopback(), None).await
                         } else {
                             json_response(StatusCode::NOT_FOUND, json!({"error": "Use the Frog relay"}))
                         };
@@ -401,11 +401,11 @@ async fn serve(listener: TcpListener, path: PathBuf, controller: Arc<Controller>
 pub(super) async fn serve_stream(
     stream: impl AsyncRead + AsyncWrite + Unpin,
     controller: Arc<Controller>,
-    loopback: bool,
+    relay_peer: libp2p::PeerId,
 ) {
     let path = settings_path(&controller.config_path);
     let service = service_fn(|request| async {
-        Ok::<_, Infallible>(respond(&controller, &path, request, loopback).await)
+        Ok::<_, Infallible>(respond(&controller, &path, request, false, Some(relay_peer)).await)
     });
     let mut http = http1::Builder::new();
     http.keep_alive(false);
@@ -421,6 +421,7 @@ async fn respond(
     path: &Path,
     request: Request<Incoming>,
     loopback: bool,
+    relay_peer: Option<libp2p::PeerId>,
 ) -> Response<Full<Bytes>> {
     let credentials = Credentials::read(path).map_err(internal);
     let result = match credentials {
@@ -438,7 +439,7 @@ async fn respond(
                         .expect("valid owner proof");
                 }
             }
-            dispatch(controller, &credentials, request).await
+            dispatch(controller, &credentials, request, relay_peer).await
         }
         Err(error) => Err(error),
     };
@@ -464,13 +465,17 @@ fn config_etag(source: &str) -> String {
 async fn config_response(
     controller: &Controller,
     request: Request<Incoming>,
+    relay_peer: Option<libp2p::PeerId>,
 ) -> ApiResult<Response<Full<Bytes>>> {
     let path = controller.config_path.clone();
     match *request.method() {
         Method::POST if request.headers().get(CONTENT_TYPE)
             .is_some_and(|value| value == super::sync::CONTENT_TYPE) => {
-            let bytes = bounded_body(request, config::sync::LIMIT + 16, "Configuration sync").await?;
-            let reply = super::sync::receive(controller, bytes).await?;
+            let relay_peer = relay_peer.ok_or_else(|| ApiError(
+                StatusCode::FORBIDDEN, "Full config sync requires an encrypted Frog relay connection".into()
+            ))?;
+            let bytes = bounded_body(request, config::full_sync::LIMIT + 16, "Configuration sync").await?;
+            let reply = super::sync::receive(controller, relay_peer, bytes).await?;
             Ok(Response::builder()
                 .header(CACHE_CONTROL, "no-store")
                 .header(CONTENT_TYPE, super::sync::CONTENT_TYPE)
@@ -578,6 +583,7 @@ async fn dispatch(
     controller: &Controller,
     credentials: &Credentials,
     request: Request<Incoming>,
+    relay_peer: Option<libp2p::PeerId>,
 ) -> ApiResult<Response<Full<Bytes>>> {
     let headers = request.headers().get_all(AUTHORIZATION);
     let mut headers = headers.iter();
@@ -655,7 +661,7 @@ async fn dispatch(
             .map(|body| Full::new(Bytes::from(body))));
     }
     if path == "/v1/config" {
-        return config_response(controller, request).await;
+        return config_response(controller, request, relay_peer).await;
     }
     if path == "/v1/relay/settings" {
         return match *request.method() {
@@ -793,37 +799,13 @@ mod tests {
     };
 
     #[tokio::test]
-    async fn config_sync_uses_the_existing_authenticated_config_resource() {
-        use automerge::{AutoCommit, ROOT, ReadDoc, transaction::Transactable};
-        use base64::{Engine, engine::general_purpose::STANDARD};
-
+    async fn full_config_sync_rejects_plain_http_even_with_a_valid_token() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("frog.toml");
         let credentials = Credentials::initialize(&settings_path(&path)).unwrap();
         let token = credentials.token().unwrap();
         let peer = Uuid::new_v4();
-        let entry = Uuid::new_v4();
-        let group = Uuid::new_v4().to_string();
-        std::fs::write(&path, format!(r#"version = 1
-[[devices]]
-id = "{entry}"
-name = "Sync peer"
-[devices.settings]
-type = "frog"
-host = "127.0.0.1"
-port = 47921
-peer_id = "{peer}"
-mac = ""
-broadcast = "255.255.255.255"
-"#)).unwrap();
-        let mut document = AutoCommit::new();
-        document.put(ROOT, "group", group.as_str()).unwrap();
-        std::fs::write(path.with_file_name("frog-sync.json"), serde_json::to_vec(&json!({
-            "mode": "active",
-            "peers": [entry],
-            "document": STANDARD.encode(document.save()),
-            "baseline": {},
-        })).unwrap()).unwrap();
+        std::fs::write(&path, "version = 1\ndevices = []\n").unwrap();
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
         let url = format!("http://{}/v1/config", listener.local_addr().unwrap());
         let task = tokio::spawn(serve(listener, settings_path(&path), controller(path, None, true)));
@@ -833,10 +815,7 @@ broadcast = "255.255.255.255"
             .body(peer.as_bytes().to_vec());
         assert_eq!(request().send().await.unwrap().status(), StatusCode::UNAUTHORIZED);
         let reply = request().bearer_auth(&token).send().await.unwrap();
-        assert_eq!(reply.status(), StatusCode::OK);
-        let received = AutoCommit::load(&reply.bytes().await.unwrap()).unwrap();
-        let (value, _) = received.get(ROOT, "group").unwrap().unwrap();
-        assert_eq!(value.as_str(), Some(group.as_str()));
+        assert_eq!(reply.status(), StatusCode::FORBIDDEN);
         let reply = client.get(&url).bearer_auth(&token).send().await.unwrap();
         assert_eq!(reply.headers().get(CONTENT_TYPE).unwrap(), "application/toml");
         assert!(reply.headers().contains_key(ETAG));

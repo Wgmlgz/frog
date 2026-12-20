@@ -21,6 +21,7 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 use uuid::Uuid;
 
 mod clipboard;
+pub(crate) mod full_sync;
 pub(crate) mod sync;
 
 const VERSION: u32 = 1;
@@ -417,7 +418,7 @@ fn write_file(path: &Path, config: &AppConfig) -> Result<(), String> {
             if unchanged {
                 revision
             } else {
-                revision.saturating_add(1)
+                full_sync::next_revision(path, revision)?
             }
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => 1,

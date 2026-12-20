@@ -27,11 +27,10 @@ Existing Computer entries become Frog peers and retain their names, addresses, a
 
 ### Config sync
 
-Add each participating Frog to the other devices' peer lists, then choose **Turn on sync** under **Settings → Config sync** on each device. Each Frog keeps its own copy and can pass changes on to another peer later. Sync uses the existing Frog API and relay on port `47921`. All devices can be off between exchanges.
+Add each participating Frog as a peer with a working relay connection, then choose **Turn on sync** under **Settings → Config sync** on each installation. Full config sync requires a current build on each device and uses Frog’s encrypted relay transport.
 
-Frog syncs device names and supported non-secret settings by device UUID. Device credentials, accounts, Frog peer entries, controller selection, and display order are per installation. For existing installations, a backup from the same starting configuration gives matching device UUIDs. A newly synced device may need local credentials before it can be controlled.
+The newest saved `frog.toml` is replicated byte for byte, including device order, settings, credentials, and account sessions. Frog keeps the previous file as `frog.before-full-sync.toml` before applying a different snapshot. Matching snapshots show the same revision. The sync connection list is kept separately so peers remain reachable even when the shared file does not list the installation that sent it.
 
-Under **Config sync**, the shared revision identifies the current synced settings. Matching settings show the same number, regardless of edit history. Local revision counts saves that changed the configuration on this device. Conflicting settings also appear here.
 
 ### Frog HTTP API
 

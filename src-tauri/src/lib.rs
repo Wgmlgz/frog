@@ -67,9 +67,8 @@ pub fn run() {
         frog_api::server::copy_api_token,
         config::export_config_to_clipboard,
         config::import_config_from_clipboard,
-        config::sync::config_sync_status,
-        config::sync::configure_config_sync,
-        config::sync::resolve_config_sync,
+        config::full_sync::config_sync_status,
+        config::full_sync::configure_config_sync,
         gate::copy_text,
         gate::dial_phone,
     ]);

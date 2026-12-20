@@ -10,10 +10,6 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
 };
-use std::{
-    sync::{Mutex, OnceLock},
-    time::{Duration, Instant},
-};
 use uuid::Uuid;
 
 type Fields = BTreeMap<String, String>;
@@ -33,6 +29,7 @@ enum Mode {
     Paused,
 }
 
+#[cfg(test)]
 impl Mode {
     fn enabled(&self) -> bool {
         matches!(self, Self::Active)
@@ -68,26 +65,7 @@ mod binary {
     }
 }
 
-static CONTACT: OnceLock<Mutex<BTreeMap<Uuid, Instant>>> = OnceLock::new();
-
-pub(crate) fn report(peer: Uuid, success: bool) {
-    if success {
-        if let Ok(mut contact) = CONTACT.get_or_init(Mutex::default).lock() {
-            contact.insert(peer, Instant::now());
-        }
-    }
-}
-
-#[derive(Serialize)]
-pub(crate) struct Status {
-    enabled: bool,
-    revision: Option<u64>,
-    local_revision: i64,
-    peer_count: usize,
-    connected: bool,
-    conflicts: Vec<Conflict>,
-}
-
+#[cfg(test)]
 #[derive(Serialize)]
 struct Conflict {
     key: String,
@@ -364,6 +342,7 @@ fn doc_ids(doc: &AutoCommit) -> BTreeSet<String> {
         .collect()
 }
 
+#[cfg(test)]
 fn shared_revision(doc: &AutoCommit) -> Result<u64, String> {
     let mut devices = Devices::new();
     for id in doc_ids(doc) {
@@ -540,6 +519,7 @@ pub(super) fn recover_projection(path: &Path, config: &mut AppConfig) -> Result<
     Ok(())
 }
 
+#[cfg(test)]
 fn peers(config: &AppConfig) -> impl Iterator<Item = (&crate::devices::frog::FrogConfig, Uuid)> {
     config.devices.iter().filter_map(|entry| {
         let DeviceSettings::Frog(peer) = &entry.settings else {
@@ -549,24 +529,7 @@ fn peers(config: &AppConfig) -> impl Iterator<Item = (&crate::devices::frog::Fro
     })
 }
 
-pub(crate) fn targets(
-    path: &Path,
-    local: Uuid,
-) -> Result<Vec<crate::devices::frog::FrogConfig>, String> {
-    let _guard = super::lock(path)?;
-    let Some(store) = read_store(path)? else {
-        return Ok(Vec::new());
-    };
-    if !store.mode.enabled() {
-        return Ok(Vec::new());
-    }
-    let config = super::read_file_unlocked(path)?.unwrap_or_default();
-    Ok(peers(&config)
-        .filter(|(_, id)| *id != local)
-        .map(|(peer, _)| peer.clone())
-        .collect())
-}
-
+#[cfg(test)]
 fn conflicts(config: &AppConfig, doc: &AutoCommit) -> Result<Vec<Conflict>, String> {
     let mut conflicts = Vec::new();
     for key in doc.keys(ROOT) {
@@ -598,101 +561,13 @@ fn conflicts(config: &AppConfig, doc: &AutoCommit) -> Result<Vec<Conflict>, Stri
     Ok(conflicts)
 }
 
-#[tauri::command]
-pub(crate) fn config_sync_status(app: tauri::AppHandle) -> Result<Status, String> {
-    let path = super::path(&app)?;
-    let (local, _) = crate::frog_api::server::local_identity(&path)?;
-    let _guard = super::lock(&path)?;
-    let mut config = super::read_unlocked(&app, &path)?;
-    let peer_ids: BTreeSet<_> = peers(&config)
-        .map(|(_, id)| id)
-        .filter(|id| *id != local)
-        .collect();
-    let connected = CONTACT
-        .get()
-        .and_then(|contact| contact.lock().ok())
-        .is_some_and(|contact| {
-            peer_ids.iter().any(|id| {
-                contact
-                    .get(id)
-                    .is_some_and(|seen| seen.elapsed() < Duration::from_secs(30))
-            })
-        });
-    let Some(mut store) = read_store(&path)? else {
-        return Ok(Status {
-            enabled: false,
-            revision: None,
-            local_revision: super::config_revision(&path)?,
-            peer_count: peer_ids.len(),
-            connected: false,
-            conflicts: Vec::new(),
-        });
-    };
-    recover(&path, &mut store, &mut config)?;
-    let doc = load_doc(&store)?;
-    Ok(Status {
-        enabled: store.mode.enabled(),
-        revision: Some(shared_revision(&doc)?),
-        local_revision: super::config_revision(&path)?,
-        peer_count: peer_ids.len(),
-        connected: store.mode.enabled() && connected,
-        conflicts: conflicts(&config, &doc)?,
-    })
-}
-
-#[tauri::command]
-pub(crate) fn configure_config_sync(app: tauri::AppHandle, enabled: bool) -> Result<(), String> {
-    let path = super::path(&app)?;
-    let _guard = super::lock(&path)?;
-    let mut config = super::read_unlocked(&app, &path)?;
-    let (mut store, mut doc) = match read_store(&path)? {
-        Some(mut store) => {
-            recover(&path, &mut store, &mut config)?;
-            let doc = load_doc(&store)?;
-            (store, doc)
-        }
-        None => new_doc(&config)?,
-    };
-    store.mode = if enabled { Mode::Active } else { Mode::Paused };
-    capture(&config, &mut store, &mut doc)?;
-    store.document = doc.save();
-    if store.document.len() > LIMIT {
-        return Err("Frog sync history exceeds the supported size".into());
-    }
-    save_store(&path, &store)
-}
-
-#[tauri::command]
-pub(crate) fn resolve_config_sync(
-    app: tauri::AppHandle,
-    key: String,
-    value: String,
-) -> Result<(), String> {
-    let path = super::path(&app)?;
-    let _guard = super::lock(&path)?;
-    let mut config = super::read_unlocked(&app, &path)?;
-    let mut store = read_store(&path)?.ok_or("Frog sync is unavailable")?;
-    recover(&path, &mut store, &mut config)?;
-    let mut doc = load_doc(&store)?;
-    capture(&config, &mut store, &mut doc)?;
-    if !conflicts(&config, &doc)?
-        .iter()
-        .any(|conflict| conflict.key == key && conflict.choices.contains(&value))
-    {
-        return Err("This sync conflict has changed".into());
-    }
-    write_field(&mut doc, &key, Some(value), None)?;
-    commit(&path, &mut store, &mut doc, &mut config)?;
-    notify(&app);
-    Ok(())
-}
-
 pub(crate) fn notify(app: &tauri::AppHandle) {
     use tauri::Emitter;
     super::refresh_after_replacement(app);
     let _ = app.emit("frog-config-replaced", ());
 }
 
+#[cfg(test)]
 pub(crate) fn exchange(
     path: &Path,
     remote: Uuid,
