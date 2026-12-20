@@ -13,6 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
 COPY --from=frontend /build/dist dist
+COPY docs/home-connect/bosch-dishwasher-catalog.json docs/home-connect/
 COPY src-tauri src-tauri
 COPY tauri-plugin-tv-python tauri-plugin-tv-python
 WORKDIR /build/src-tauri

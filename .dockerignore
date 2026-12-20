@@ -8,6 +8,9 @@
 !index.html
 !tsconfig*.json
 !vite.config.ts
+!docs/
+!docs/home-connect/
+!docs/home-connect/bosch-dishwasher-catalog.json
 !src-tauri/
 !src-tauri/Cargo.toml
 !src-tauri/Cargo.lock
