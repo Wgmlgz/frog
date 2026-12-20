@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Desktop controller for personal devices"
 authors = ["wgmlgz"]
 edition = "2021"
-rust-version = "1.77.2"
+rust-version = "1.90"
 
 [lib]
 name = "frog_lib"
@@ -53,6 +53,7 @@ curve25519-dalek = "4.1.3"
 getrandom = "0.3"
 openssl = { version = "0.10.78", features = ["vendored"] }
 tungstenite = { version = "0.29.0", default-features = false, features = ["handshake"] }
+automerge = "0.12.0"
 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 tauri-plugin-autostart = "2"

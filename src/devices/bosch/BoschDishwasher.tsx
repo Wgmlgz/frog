@@ -13,48 +13,16 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { invoke } from '@/lib/frog-api'
-import { isDishwasherRunning } from '../device-status'
+import {
+  dishwasherQuery, dishwasherSummary, programName, quickPrograms, useDishwasherCommand, type DishwasherStatus,
+} from './bosch-dishwasher'
 import type { Device } from '../types'
 
-type Scalar = string | number | boolean | null
-type Status = {
-  fields: Record<string, Scalar>
-  programs: { uid: number; name: string }[]
-  canStop: boolean
-}
-type Action = { type: 'start'; program: number } | { type: 'stop' }
+type Scalar = DishwasherStatus['fields'][string]
 
-const displayName = (value: string) => value.replace(/([a-z])([A-Z])/g, '$1 $2').replaceAll('_', ' ')
 const errorText = (error: unknown) => error instanceof Error ? error.message : String(error)
 
-type Program = Status['programs'][number]
-
-const programNames: Record<string, string> = {
-  Auto2: 'Auto', Eco50: 'Eco 50°', Intensiv70: 'Intensive 70°', Quick65: 'Quick 65°',
-  NightWash: 'Night wash', MachineCare: 'Machine care',
-}
-const programName = (name: string) => programNames[name] ?? displayName(name)
-
-function quickPrograms(programs: Program[], saved?: Device['quick_programs']) {
-  const preferred = [
-    ...((saved ?? []).map(uid => programs.find(program => program.uid === uid))),
-    programs.find(program => program.name === 'Eco50'),
-    programs.find(program => program.name === 'Auto2'),
-    ...programs,
-  ]
-  const unique = new Map<number, Program>()
-  for (const program of preferred) {
-    if (program) unique.set(program.uid, program)
-    if (unique.size === 2) break
-  }
-  return [...unique.values()]
-}
-
-function duration(seconds: number) {
-  const minutes = Math.ceil(seconds / 60)
-  const hours = Math.floor(minutes / 60)
-  return hours ? `${hours}h ${minutes % 60}m` : `${minutes} min`
-}
+type Program = DishwasherStatus['programs'][number]
 
 function DishwasherSkeleton({ settings = false }: { settings?: boolean }) {
   return <Card aria-busy="true" aria-label="Loading dishwasher" className="gap-5 p-5">
@@ -164,49 +132,26 @@ export default function BoschDishwasher({ device, onUpdated, onRemove, isRemovin
   const [section, setSection] = useState('controls')
   const [programId, setProgramId] = useState('')
   const [showPrograms, setShowPrograms] = useState(false)
-  const control = useMutation({
-    mutationFn: (action: Action) => invoke<void>('bosch_dishwasher', { deviceId: device.id, action }),
-    onSuccess: async () => {
-      setShowPrograms(false)
-      await status.refetch()
-    },
-  })
+  const control = useDishwasherCommand(device, () => setShowPrograms(false))
   const status = useQuery({
-    queryKey: ['bosch-dishwasher', device.id, device.address],
-    queryFn: () => invoke<Status>('bosch_dishwasher', { deviceId: device.id }),
-    retry: false,
+    ...dishwasherQuery(device),
     refetchInterval: section === 'controls' && !control.isPending ? 10_000 : false,
   })
   const data = status.isError ? undefined : status.data
   const fields = data?.fields
-  const state = typeof fields?.operation_state === 'string' ? fields.operation_state : undefined
-  const ready = state === 'Ready'
-  const doorOpen = ['Open', 'Ajar'].includes(String(fields?.door_state))
+  const { state, ready, doorOpen, paused, running, failed, canStart, headline, background, remaining } =
+    dishwasherSummary(fields, status.isError)
   const doorClosed = fields?.door_state === 'Closed'
-  const paused = state === 'Pause' || state === 'Paused'
   const ending = state === 'Aborting'
   const delayed = state === 'DelayedStart'
-  const running = isDishwasherRunning(state)
-  const failed = state === 'Error' || status.isError
-  const canStart = fields?.remote_control_start_allowed === true && !doorOpen && !failed
   const busy = control.isPending || status.isFetching
   const progress = typeof fields?.program_progress === 'number' && fields.program_progress >= 0 && fields.program_progress <= 100
     ? Math.round(fields.program_progress) : undefined
-  const remaining = typeof fields?.remaining_program_time === 'number' && fields.remaining_program_time >= 0
-    ? duration(fields.remaining_program_time) : undefined
   const activeProgram = typeof fields?.active_program === 'string' ? fields.active_program : undefined
   const selectedProgram = typeof fields?.selected_program === 'string' ? fields.selected_program : undefined
   const shownProgram = running ? activeProgram ?? selectedProgram : selectedProgram
   const presets = quickPrograms(data?.programs ?? [], device.quick_programs)
   const program = data?.programs.find(program => String(program.uid) === programId)
-  const headline = status.isError ? 'Dishwasher unavailable'
-    : ({ Run: 'Washing', Running: 'Washing', Pause: 'Paused', DelayedStart: 'Scheduled',
-      ActionRequired: 'Action required', Aborting: 'Stopping', Error: 'Dishwasher error', Finished: 'Cycle finished',
-      Ready: doorOpen ? 'Door open' : 'Ready to wash', Inactive: doorOpen ? 'Door open' : 'Idle',
-    } as Record<string, string>)[state ?? ''] ?? (doorOpen ? 'Door open' : state ? displayName(state) : 'Status unknown')
-  const hue = failed ? 0 : doorOpen || paused || state === 'ActionRequired' ? 38
-    : running ? 207 : ready || state === 'Finished' ? 146 : 220
-  const background = `linear-gradient(112deg, hsl(${hue} 86% 52% / 0.24), hsl(${hue} 82% 52% / 0.06) 70%, transparent)`
   const StatusIcon = failed ? AlertCircle : doorOpen ? DoorOpen : paused ? Pause
     : running ? WashingMachine : ready || state === 'Finished' ? CheckCircle2 : Power
   const DoorIcon = doorOpen ? DoorOpen : DoorClosed

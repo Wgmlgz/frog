@@ -12,7 +12,7 @@ The app uses Tauri 2, React 19, TypeScript, Vite, Tailwind CSS 4, and TanStack Q
 - The bundled `bscpylgtv` Python library is used only for remote-button emulation. Desktop builds run it in a packaged Python sidecar. Android builds run the same bridge in embedded Python through Chaquopy. Both keep the webOS session open between button presses; users do not need to install Python.
 - All device instances and credentials live in one `frog.toml` in the OS app data directory. Each instance has a stable ID, name, type, and type-specific settings. The TV's SSH private key, webOS pairing key, lamp miIO tokens, and reusable Xiaomi account sessions are included in this TOML. The SSH key is materialized as a short-lived file when a TV command runs.
 - On first run, Frog imports the previous TV settings and key plus the previous lamp settings. On Windows it can also import the local lamp token file if no previous lamp settings exist. The original files are left in place as a backup; Frog uses `frog.toml` afterward.
-- **Export to clipboard** copies the complete config as gzip-compressed TOML encoded in Base64URL text with the `frog-config-v1:` prefix. **Import from clipboard** accepts both the compressed format and plain TOML, validates the config, and replaces the current device list. Exports include saved credentials, so transfer them privately and clear the clipboard afterward. Device settings views do not return saved secrets to the frontend.
+- **Config backup** copies the complete config as gzip-compressed TOML encoded in Base64URL text with the `frog-config-v1:` prefix. **Import from clipboard** accepts this format and plain TOML and replaces the saved configuration. Backups include saved credentials.
 - Dishwasher profiles that exactly match a bundled catalog are saved and copied to the clipboard by catalog ID. Frog still accepts full profiles and keeps them in the config when no bundled catalog matches. The local network configuration API exports full profiles for compatibility with older Frog peers.
 
 The TV has already been rooted and paired in this workspace. A new TV is added after the pairing prompt is accepted on the TV. An OpenSSH private key can be pasted during setup or later in Settings; remote buttons work without it, while audio and Bluetooth controls require root SSH. Lamp setup supports `yeelink.light.bslamp1` and `yeelink.light.color4`. Routine lamp control remains local after the token has been retrieved.
@@ -24,6 +24,14 @@ On the receiving device, open **Settings → Frog API** and copy its API token. 
 Set up the peers once, then export and import the same configuration across your installations. The export includes saved peer tokens. Each installation keeps its own identity and receiving token separately and labels its own entry **This device**.
 
 Existing Computer entries become Frog peers and retain their names, addresses, and Wake-on-LAN settings. Enter the receiving Frog’s API token in each migrated entry. Entries previously configured for SSH use the default Frog API port. The previous pairing codes expire with this update.
+
+### Config sync
+
+Add each participating Frog to the other devices' peer lists, then choose **Turn on sync** under **Settings → Config sync** on each device. Each Frog keeps its own copy and can pass changes on to another peer later. Sync uses the existing Frog API and relay on port `47921`. All devices can be off between exchanges.
+
+Frog syncs device names and supported non-secret settings by device UUID. Device credentials, accounts, Frog peer entries, controller selection, and display order are per installation. For existing installations, a backup from the same starting configuration gives matching device UUIDs. A newly synced device may need local credentials before it can be controlled.
+
+The revision shown under **Config sync** counts saves that changed the local configuration, including settings that stay on this device. Conflicting settings appear there too.
 
 ### Frog HTTP API
 

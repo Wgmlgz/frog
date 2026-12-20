@@ -1,4 +1,4 @@
-import ConfirmAction from '@/components/ConfirmAction'
+import ConfigSyncSettings from '@/components/ConfigSyncSettings'
 import { AppUpdates } from '@/components/AppUpdates'
 import StartupSettings from '@/components/StartupSettings'
 import ControlPathIndicator from '@/components/ControlPathIndicator'
@@ -113,7 +113,7 @@ export default function App() {
       setSelectedId(null)
       setAdding(false)
       void queryClient.invalidateQueries()
-      toast.success('Config imported from clipboard')
+      toast.success('Config changes applied')
     },
     onError: error => toast.error(message(error)),
   })
@@ -134,8 +134,8 @@ export default function App() {
   }, [route])
   const lamps = devices.data?.filter(isLamp) ?? []
   const gates = devices.data?.filter(device => device.type === 'gate') ?? []
-  const kettles = devices.data?.filter(device => device.type === 'polaris_kettle') ?? []
-  const hasGroups = lamps.length > 0 || gates.length > 0 || kettles.length > 0
+  const kitchen = devices.data?.filter(device => device.type === 'polaris_kettle' || device.type === 'bosch_dishwasher') ?? []
+  const hasGroups = lamps.length > 0 || gates.length > 0 || kitchen.length > 0
   const reorderDevice = (deviceId: string, targetId: string) => {
     const order = devices.data
     if (!order || reorder.isPending || deviceOrderDraft) return
@@ -256,14 +256,14 @@ export default function App() {
           {devices.error && <p className="mb-4 text-sm text-destructive">{message(devices.error)}</p>}
           {devices.isLoading && <p role="status" className="text-sm text-muted-foreground">Loading saved devices…</p>}
           {devices.isSuccess && !hasGroups && <div className="flex flex-wrap items-center gap-3">
-            <p className="text-sm text-muted-foreground">Add a light, gate, or kettle to see its controls here.</p>
+            <p className="text-sm text-muted-foreground">Add a light, gate, kettle, or dishwasher to see it here.</p>
             <Button variant="outline" onClick={() => navigate('devices')}>Go to Devices</Button>
           </div>}
           <div className="flex flex-wrap items-start gap-3 *:min-w-0 *:basis-full *:grow min-[33.75rem]:*:basis-[calc((100%-0.75rem)/2)] desktop:items-stretch desktop:gap-5 desktop:*:basis-96">
             {lamps.length > 0 && <GlobalLightControls lamps={lamps} />}
             {gates.length > 0 && <GateQuickControls gates={gates} selectedId={mainGateId} onSelect={setMainGateId}
               onDetails={setSelectedId} />}
-            {kettles.length > 0 && <KitchenCard kettles={kettles} onOpen={setSelectedId} />}
+            {kitchen.length > 0 && <KitchenCard devices={kitchen} onOpen={setSelectedId} />}
           </div>
         </> : page === 'devices' ? <>
           {devices.error && <p className="mb-4 text-sm text-destructive">{message(devices.error)}</p>}
@@ -273,6 +273,7 @@ export default function App() {
           <AppUpdates updates={updates} />
           <StartupSettings />
           <FrogApiSettings />
+          <ConfigSyncSettings />
           <DefaultDeviceExecutor />
           {isTauri() && /Android/i.test(navigator.userAgent) && <Button variant="outline"
             className="h-auto bg-card flex w-full items-center justify-start gap-3 p-5 text-left text-sm font-semibold"
@@ -287,16 +288,14 @@ export default function App() {
             <UserRound size={20} />Xiaomi accounts<ChevronRight size={18} className="ml-auto" />
           </Button>
           <Card className="gap-0 p-5">
-            <h2 className="mb-3 text-sm font-semibold">Move to another controller</h2>
+            <h2 className="mb-3 text-sm font-semibold">Config backup</h2>
             <div className="grid gap-2 min-[440px]:grid-cols-2">
               <Button variant="outline" size="lg" disabled={exportConfig.isPending}
                 onClick={() => exportConfig.mutate()}><ClipboardCopy size={17} /> Export to clipboard</Button>
-              <ConfirmAction title="Import controller config?" label="Import config" destructive
-                description="This replaces all devices and credentials with the config on your clipboard." onConfirm={() => importConfig.mutate()}>
-                <Button variant="outline" size="lg" disabled={importConfig.isPending}><ClipboardPaste size={17} /> Import from clipboard</Button>
-              </ConfirmAction>
+              <Button variant="outline" size="lg" disabled={importConfig.isPending}
+                onClick={() => importConfig.mutate()}><ClipboardPaste size={17} /> Import from clipboard</Button>
             </div>
-            <p className="mt-3 text-xs leading-5 text-muted-foreground">Exports use compressed text. You can import compressed text or plain TOML. Exports include device tokens, account sessions, Frog peer API tokens, and SSH private keys. Clear your clipboard after transferring it.</p>
+            <p className="mt-3 text-xs leading-5 text-muted-foreground">Backups include credentials. Importing a full backup replaces the saved configuration.</p>
           </Card>
         </div>}
       </div>

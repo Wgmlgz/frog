@@ -196,7 +196,8 @@ pub(crate) async fn start(app: AppHandle) {
             };
             tokio::join!(
                 run_loop(controller.clone(), PORT, Some(&state)),
-                relay::supervise(controller)
+                relay::supervise(controller.clone()),
+                super::sync::run(controller)
             );
         }
         Err(error) => *app.state::<ApiState>().0.lock().await = Some(error),
@@ -219,7 +220,7 @@ pub(crate) async fn run_background(config_path: PathBuf) {
         }
         tokio::select! {
             _ = async {
-                tokio::join!(run_loop(controller.clone(), PORT, None), relay::supervise(controller.clone()));
+                tokio::join!(run_loop(controller.clone(), PORT, None), relay::supervise(controller.clone()), super::sync::run(controller.clone()));
             } => {}
             _ = async {
                 loop {
@@ -258,7 +259,8 @@ pub(crate) async fn run_headless(data: PathBuf) -> Result<(), String> {
     );
     tokio::join!(
         serve(listener, path, controller.clone()),
-        relay::supervise(controller)
+        relay::supervise(controller.clone()),
+        super::sync::run(controller)
     );
     Ok(())
 }
@@ -465,6 +467,16 @@ async fn config_response(
 ) -> ApiResult<Response<Full<Bytes>>> {
     let path = controller.config_path.clone();
     match *request.method() {
+        Method::POST if request.headers().get(CONTENT_TYPE)
+            .is_some_and(|value| value == super::sync::CONTENT_TYPE) => {
+            let bytes = bounded_body(request, config::sync::LIMIT + 16, "Configuration sync").await?;
+            let reply = super::sync::receive(controller, bytes).await?;
+            Ok(Response::builder()
+                .header(CACHE_CONTROL, "no-store")
+                .header(CONTENT_TYPE, super::sync::CONTENT_TYPE)
+                .body(Full::new(Bytes::from(reply)))
+                .expect("valid Frog sync response"))
+        }
         Method::GET => {
             let source = tokio::task::spawn_blocking(move || config::export_file(&path))
                 .await
@@ -779,6 +791,57 @@ mod tests {
         },
         frog_api::client::PeerClient,
     };
+
+    #[tokio::test]
+    async fn config_sync_uses_the_existing_authenticated_config_resource() {
+        use automerge::{AutoCommit, ROOT, ReadDoc, transaction::Transactable};
+        use base64::{Engine, engine::general_purpose::STANDARD};
+
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("frog.toml");
+        let credentials = Credentials::initialize(&settings_path(&path)).unwrap();
+        let token = credentials.token().unwrap();
+        let peer = Uuid::new_v4();
+        let entry = Uuid::new_v4();
+        let group = Uuid::new_v4().to_string();
+        std::fs::write(&path, format!(r#"version = 1
+[[devices]]
+id = "{entry}"
+name = "Sync peer"
+[devices.settings]
+type = "frog"
+host = "127.0.0.1"
+port = 47921
+peer_id = "{peer}"
+mac = ""
+broadcast = "255.255.255.255"
+"#)).unwrap();
+        let mut document = AutoCommit::new();
+        document.put(ROOT, "group", group.as_str()).unwrap();
+        std::fs::write(path.with_file_name("frog-sync.json"), serde_json::to_vec(&json!({
+            "mode": "active",
+            "peers": [entry],
+            "document": STANDARD.encode(document.save()),
+            "baseline": {},
+        })).unwrap()).unwrap();
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        let url = format!("http://{}/v1/config", listener.local_addr().unwrap());
+        let task = tokio::spawn(serve(listener, settings_path(&path), controller(path, None, true)));
+        let client = http_client(Duration::from_secs(5)).unwrap();
+        let request = || client.post(&url)
+            .header(CONTENT_TYPE, crate::frog_api::sync::CONTENT_TYPE)
+            .body(peer.as_bytes().to_vec());
+        assert_eq!(request().send().await.unwrap().status(), StatusCode::UNAUTHORIZED);
+        let reply = request().bearer_auth(&token).send().await.unwrap();
+        assert_eq!(reply.status(), StatusCode::OK);
+        let received = AutoCommit::load(&reply.bytes().await.unwrap()).unwrap();
+        let (value, _) = received.get(ROOT, "group").unwrap().unwrap();
+        assert_eq!(value.as_str(), Some(group.as_str()));
+        let reply = client.get(&url).bearer_auth(&token).send().await.unwrap();
+        assert_eq!(reply.headers().get(CONTENT_TYPE).unwrap(), "application/toml");
+        assert!(reply.headers().contains_key(ETAG));
+        task.abort();
+    }
 
     #[tokio::test]
     async fn intelpark_uses_the_local_installation_even_with_a_remote_default() {

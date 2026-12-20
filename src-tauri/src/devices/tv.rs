@@ -74,11 +74,12 @@ impl ConfigView {
 
 #[derive(Deserialize)]
 pub(crate) struct ConfigInput {
-    name: String,
-    tv_ip: String,
-    tv_mac: String,
-    broadcast_ip: String,
-    preferred_bluetooth_address: String,
+    name: Option<String>,
+    tv_ip: Option<String>,
+    tv_mac: Option<String>,
+    broadcast_ip: Option<String>,
+    preferred_bluetooth_address: Option<String>,
+    #[serde(default)]
     root_private_key: String,
 }
 
@@ -307,11 +308,11 @@ pub(crate) fn save_config(app: AppHandle, device_id: String, config: ConfigInput
     config::update(&app, |store| {
         let device = store.device_mut(&device_id)?;
         let DeviceSettings::Tv(stored) = &mut device.settings else { return Err("Selected device is not a TV".into()) };
-        device.name = config.name;
-        stored.tv_ip = config.tv_ip;
-        stored.tv_mac = config.tv_mac;
-        stored.broadcast_ip = config.broadcast_ip;
-        stored.preferred_bluetooth_address = config.preferred_bluetooth_address;
+        if let Some(name) = config.name { device.name = name; }
+        if let Some(ip) = config.tv_ip { stored.tv_ip = ip; }
+        if let Some(mac) = config.tv_mac { stored.tv_mac = mac; }
+        if let Some(broadcast) = config.broadcast_ip { stored.broadcast_ip = broadcast; }
+        if let Some(address) = config.preferred_bluetooth_address { stored.preferred_bluetooth_address = address; }
         if !config.root_private_key.is_empty() { stored.root_private_key = config.root_private_key; }
         stored.validate()?;
         Ok(ConfigView::from_config(&device.name, stored))

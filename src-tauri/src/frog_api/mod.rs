@@ -4,6 +4,7 @@ mod credentials;
 pub(crate) mod operations;
 pub(crate) mod relay;
 pub(crate) mod server;
+mod sync;
 
 use crate::{
     config::{self, DeviceExecutorMode, DeviceSettings},

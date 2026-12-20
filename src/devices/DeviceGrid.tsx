@@ -13,10 +13,10 @@ const cardClass = 'relative h-16 w-full min-w-0 gap-1.5 rounded-xl bg-card px-2'
 const handleClass = 'absolute right-1 top-1/2 -translate-y-1/2 text-muted-foreground'
 const statusAppearance = {
   unknown: { label: 'Status unknown', className: 'bg-secondary' },
-  offline: { label: 'Unavailable', className: 'bg-red-500/20 text-red-800 dark:text-red-200' },
-  connected: { label: 'Connected', className: 'bg-sky-500/20 text-sky-800 dark:text-sky-200' },
-  idle: { label: 'Connected, idle or off', className: 'bg-amber-500/20 text-amber-800 dark:text-amber-200' },
-  active: { label: 'Active', className: 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-200' },
+  offline: { label: 'Unavailable', className: 'bg-red-600 text-white' },
+  connected: { label: 'Connected', className: 'bg-secondary' },
+  idle: { label: 'Connected, idle or off', className: 'bg-secondary' },
+  active: { label: 'Active', className: 'bg-black text-white dark:bg-white dark:text-black' },
 } satisfies Record<DeviceStatus, { label: string; className: string }>
 
 function DeviceCardContent({ device, status }: { device: Device; status: DeviceStatus }) {

@@ -1,16 +1,13 @@
 import { queryOptions, useQueries, useQuery } from '@tanstack/react-query'
 import { invoke } from '@/lib/frog-api'
 import type { LampState } from './bedside-lamp/lampState'
+import { dishwasherQuery, isDishwasherRunning } from './bosch/bosch-dishwasher'
 import { gatesKey, intelpark } from './gate/intelpark'
 import { kettleQuery } from './polaris-kettle/polaris-kettle'
 import type { Device } from './types'
 
 type KnownStatus = 'offline' | 'connected' | 'idle' | 'active'
 export type DeviceStatus = KnownStatus | 'unknown'
-
-export function isDishwasherRunning(state: string | undefined) {
-  return ['Run', 'Running', 'Pause', 'Paused', 'DelayedStart', 'ActionRequired', 'Aborting'].includes(state ?? '')
-}
 
 function deviceStatusQuery(device: Device) {
   const { id: deviceId, address } = device
@@ -46,11 +43,11 @@ function deviceStatusQuery(device: Device) {
       })
     case 'bosch_dishwasher':
       return queryOptions({
-        ...poll, queryKey: ['bosch-dishwasher', deviceId, address],
-        queryFn: () => invoke<{ fields: { operation_state?: string; power_state?: string } }>('bosch_dishwasher', { deviceId }),
+        ...poll, ...dishwasherQuery(device),
         select: ({ fields }): KnownStatus => {
-          if (isDishwasherRunning(fields.operation_state)) return 'active'
-          if (fields.power_state === 'Off' || ['Ready', 'Inactive', 'Finished'].includes(fields.operation_state ?? '')) return 'idle'
+          const state = typeof fields.operation_state === 'string' ? fields.operation_state : undefined
+          if (isDishwasherRunning(state)) return 'active'
+          if (fields.power_state === 'Off' || ['Ready', 'Inactive', 'Finished'].includes(state ?? '')) return 'idle'
           return 'connected'
         },
       })

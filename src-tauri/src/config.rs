@@ -21,8 +21,10 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 use uuid::Uuid;
 
 mod clipboard;
+pub(crate) mod sync;
 
 const VERSION: u32 = 1;
+const REVISION_KEY: &str = "_frog_config_revision";
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -284,7 +286,11 @@ pub(crate) fn read_file(path: &Path) -> Result<AppConfig, String> {
 
 pub(crate) fn read_file_if_present(path: &Path) -> Result<Option<AppConfig>, String> {
     let _guard = lock(path)?;
-    read_file_unlocked(path)
+    let mut config = read_file_unlocked(path)?;
+    if let Some(config) = config.as_mut() {
+        sync::recover_projection(path, config)?;
+    }
+    Ok(config)
 }
 
 fn read_file_unlocked(path: &Path) -> Result<Option<AppConfig>, String> {
@@ -301,6 +307,7 @@ pub(crate) fn update_file<T>(
 ) -> Result<T, String> {
     let _guard = lock(path)?;
     let mut config = read_file_unlocked(path)?.ok_or("Frog configuration file does not exist")?;
+    sync::recover_projection(path, &mut config)?;
     let result = edit(&mut config)?;
     write_file(path, &config)?;
     Ok(result)
@@ -385,11 +392,41 @@ fn validate(config: &AppConfig) -> Result<(), String> {
     Ok(())
 }
 
+fn revision_from_source(source: &str) -> i64 {
+    toml::from_str::<toml::Table>(source)
+        .ok()
+        .and_then(|table| table.get(REVISION_KEY).and_then(toml::Value::as_integer))
+        .filter(|revision| *revision > 0)
+        .unwrap_or(1)
+}
+
+fn config_revision(path: &Path) -> Result<i64, String> {
+    let source = fs::read_to_string(path).map_err(|error| error.to_string())?;
+    Ok(revision_from_source(&source))
+}
+
 fn write_file(path: &Path, config: &AppConfig) -> Result<(), String> {
     validate(config)?;
+    let serialized = serialize(config)?;
+    let revision = match fs::read_to_string(path) {
+        Ok(previous) => {
+            let revision = revision_from_source(&previous);
+            let unchanged = parse(&previous)
+                .and_then(|config| serialize(&config))
+                .is_ok_and(|config| config == serialized);
+            if unchanged {
+                revision
+            } else {
+                revision.saturating_add(1)
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => 1,
+        Err(error) => return Err(error.to_string()),
+    };
     let directory = path.parent().ok_or("Missing Frog configuration directory")?;
     let mut file = tempfile::NamedTempFile::new_in(directory).map_err(|e| e.to_string())?;
-    file.write_all(serialize(config)?.as_bytes())
+    writeln!(file, "{REVISION_KEY} = {revision}")
+        .and_then(|_| file.write_all(serialized.as_bytes()))
         .map_err(|e| e.to_string())?;
     file.persist(path).map_err(|e| e.to_string())?;
     Ok(())
@@ -408,7 +445,9 @@ fn refresh_widgets(app: &AppHandle) {
 pub(crate) fn read(app: &AppHandle) -> Result<AppConfig, String> {
     let path = path(app)?;
     let _guard = lock(&path)?;
-    read_unlocked(app, &path)
+    let mut config = read_unlocked(app, &path)?;
+    sync::recover_projection(&path, &mut config)?;
+    Ok(config)
 }
 
 pub(crate) fn update<T>(
@@ -418,6 +457,7 @@ pub(crate) fn update<T>(
     let path = path(app)?;
     let guard = lock(&path)?;
     let mut config = read_unlocked(app, &path)?;
+    sync::recover_projection(&path, &mut config)?;
     let result = edit(&mut config)?;
     write_file(&path, &config)?;
     drop(guard);
@@ -562,11 +602,23 @@ pub(crate) fn import_config_from_clipboard(app: AppHandle) -> Result<Vec<DeviceS
             .read_clipboard_text()
             .map_err(|e| format!("Clipboard import failed: {e}"))?
     };
-    let imported = parse(&clipboard::decode(&content)?)?;
-    let summaries = imported.devices.iter().map(DeviceSummary::from).collect();
-    replace_file(&path(&app)?, &imported, None)?;
-    refresh_after_replacement(&app);
-    Ok(summaries)
+    import_text(&app, &content)
+}
+
+fn import_text(app: &AppHandle, text: &str) -> Result<Vec<DeviceSummary>, String> {
+    let source = clipboard::decode(text)?;
+    let path = path(app)?;
+    let guard = lock(&path)?;
+    let mut config = read_unlocked(app, &path)?;
+    if !sync::import_edit(&path, &mut config, &source)? {
+        let imported = parse(&source)?;
+        sync::recover_projection(&path, &mut config)?;
+        write_file(&path, &imported)?;
+        config = imported;
+    }
+    drop(guard);
+    sync::notify(app);
+    Ok(config.devices.iter().map(DeviceSummary::from).collect())
 }
 
 pub(crate) fn refresh_after_replacement(app: &AppHandle) {

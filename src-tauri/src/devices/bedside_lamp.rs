@@ -64,9 +64,10 @@ impl LampConfigView {
 
 #[derive(Deserialize)]
 pub(crate) struct LampConfigInput {
-    name: String,
-    ip: String,
-    device_id: u32,
+    name: Option<String>,
+    ip: Option<String>,
+    device_id: Option<u32>,
+    #[serde(default)]
     token: String,
 }
 
@@ -404,9 +405,9 @@ pub(crate) fn write_config(
             DeviceSettings::ColorBulb(settings) => (settings, true),
             _ => return Err("Selected device is not a lamp".into()),
         };
-        device.name = config.name;
-        stored.ip = config.ip;
-        stored.device_id = config.device_id;
+        if let Some(name) = config.name { device.name = name; }
+        if let Some(ip) = config.ip { stored.ip = ip; }
+        if let Some(id) = config.device_id { stored.device_id = id; }
         if !config.token.is_empty() {
             stored.token = config.token;
         }

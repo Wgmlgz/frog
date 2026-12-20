@@ -154,6 +154,58 @@ impl Call {
         }
     }
 
+    fn refresh_saved_settings(
+        &self,
+        before: &config::DeviceEntry,
+        current: &mut config::DeviceEntry,
+        remote: config::DeviceEntry,
+    ) -> Result<(), String> {
+        use Operation::*;
+        let fields: &[&str] = match self.operation {
+            SaveConfig => &["tv_ip", "tv_mac", "broadcast_ip", "preferred_bluetooth_address", "root_private_key"],
+            SaveLampConfig => &["ip", "device_id", "token"],
+            UpdatePixel => &["address"],
+            SetKettleQuickTemperatures => &["quick_temperatures"],
+            SetBoschQuickPrograms => &["quickPrograms"],
+            SaveBoschDishwasher => &["ip", "identifier", "key", "keyType", "profile"],
+            _ => return Ok(()),
+        };
+        if before.settings.kind() != current.settings.kind() || current.settings.kind() != remote.settings.kind() {
+            return Err("Device type changed before remote settings could be saved".into());
+        }
+        let to_value = |settings: &config::DeviceSettings| serde_json::to_value(settings).map_err(|error| error.to_string());
+        let original = to_value(&before.settings)?;
+        let mut settings = to_value(&current.settings)?;
+        let saved = to_value(&remote.settings)?;
+        for field in fields {
+            let requested = match self.operation {
+                SaveConfig | SaveLampConfig => self.args["config"].get(field).is_some_and(|value| {
+                    !value.is_null() && (!matches!(*field, "root_private_key" | "token")
+                        || value.as_str().is_some_and(|secret| !secret.is_empty()))
+                }),
+                SaveBoschDishwasher if *field != "ip" => self.args["profile"].is_string(),
+                _ => true,
+            };
+            if requested && settings.get(field) == original.get(field) {
+                if let Some(value) = saved.get(field) {
+                    settings[*field] = value.clone();
+                } else if let Some(settings) = settings.as_object_mut() {
+                    settings.remove(*field);
+                }
+            }
+        }
+        current.settings = serde_json::from_value(settings).map_err(|error| error.to_string())?;
+        let name_source = match self.operation {
+            SaveConfig | SaveLampConfig => &self.args["config"],
+            UpdatePixel | SaveBoschDishwasher => &self.args,
+            _ => return Ok(()),
+        };
+        if current.name == before.name && name_source["name"].is_string() {
+            current.name = remote.name;
+        }
+        Ok(())
+    }
+
     async fn execute(&self, controller: &Controller, local: Uuid) -> ApiResult<Value> {
         if let Some(outcome) = self.execute_core(controller, local).await {
             return outcome.map_err(device_error);
@@ -547,8 +599,10 @@ async fn execute_at(
                     {
                         return Err("Device controller changed before the remote settings could be saved".into());
                     }
-                    *existing = entry;
-                } else {
+                    if let Ok(before) = config.device(id) {
+                        call.refresh_saved_settings(before, existing, entry)?;
+                    }
+                } else if config.device(id).is_err() {
                     store.devices.push(entry);
                 }
             }

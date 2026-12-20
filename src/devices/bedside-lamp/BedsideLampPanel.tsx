@@ -19,20 +19,28 @@ const message = (error: unknown) => error instanceof Error ? error.message : Str
 function LampSettings({ deviceId, config, onSaved, onRenamed }: {
   deviceId: string; config: LampConfig; onSaved: () => void; onRenamed: () => void
 }) {
-  const [name, setName] = useState(config.name)
-  const [ip, setIp] = useState(config.ip)
-  const [lampDeviceId, setLampDeviceId] = useState(String(config.device_id || ''))
+  const [nameDraft, setName] = useState<string>()
+  const [ipDraft, setIp] = useState<string>()
+  const [idDraft, setLampDeviceId] = useState<string>()
+  const name = nameDraft ?? config.name
+  const ip = ipDraft ?? config.ip
+  const lampDeviceId = idDraft ?? String(config.device_id || '')
   const [token, setToken] = useState('')
   const save = useMutation({
-    mutationFn: () => invoke<LampConfig>('save_lamp_config', { deviceId, config: { name, ip, device_id: Number(lampDeviceId), token } }),
-    onSuccess: () => { setToken(''); toast.success('Lamp settings saved'); onSaved() },
+    mutationFn: () => invoke<LampConfig>('save_lamp_config', {
+      deviceId, config: { name: nameDraft, ip: ipDraft, device_id: idDraft === undefined ? undefined : Number(idDraft), token },
+    }),
+    onSuccess: () => {
+      setName(undefined); setIp(undefined); setLampDeviceId(undefined); setToken('')
+      toast.success('Lamp settings saved'); onSaved()
+    },
     onError: error => toast.error(message(error)),
   })
   const rename = useMutation({
     mutationFn: () => invoke<LampConfig>('save_lamp_config', {
-      deviceId, config: { name: name.trim(), ip: config.ip, device_id: config.device_id, token: '' },
+      deviceId, config: { name: name.trim() },
     }),
-    onSuccess: () => { toast.success('Device renamed'); onRenamed() },
+    onSuccess: () => { setName(undefined); toast.success('Device renamed'); onRenamed() },
     onError: error => toast.error(message(error)),
   })
 

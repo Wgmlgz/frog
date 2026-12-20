@@ -33,23 +33,24 @@ type Tab = 'audio' | 'remote' | 'settings'
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
 
 function Settings({ deviceId, initial, onSaved }: { deviceId: string; initial: TvConfig; onSaved: () => void }) {
-  const [form, setForm] = useState(initial)
+  const [draft, setDraft] = useState<Partial<Pick<TvConfig, ConfigField>>>({})
+  const form = { ...initial, ...draft }
   const [rootPrivateKey, setRootPrivateKey] = useState('')
   const save = useMutation({
-    mutationFn: () => invoke<TvConfig>('save_config', { deviceId, config: { ...form, root_private_key: rootPrivateKey } }),
-    onSuccess: () => { setRootPrivateKey(''); toast.success('TV settings saved'); onSaved() },
+    mutationFn: () => invoke<TvConfig>('save_config', { deviceId, config: { ...draft, root_private_key: rootPrivateKey } }),
+    onSuccess: () => { setDraft({}); setRootPrivateKey(''); toast.success('TV settings saved'); onSaved() },
     onError: error => toast.error(message(error)),
   })
   const rename = useMutation({
-    mutationFn: () => invoke<TvConfig>('save_config', { deviceId, config: { ...initial, name: form.name.trim(), root_private_key: '' } }),
-    onSuccess: () => { toast.success('Device renamed'); onSaved() },
+    mutationFn: () => invoke<TvConfig>('save_config', { deviceId, config: { name: form.name.trim() } }),
+    onSuccess: () => { setDraft(draft => ({ ...draft, name: undefined })); toast.success('Device renamed'); onSaved() },
     onError: error => toast.error(message(error)),
   })
   const field = (key: ConfigField, label: string, placeholder: string) => (
     <Label className="grid gap-2">
       <span className="text-xs font-medium text-foreground">{label}</span>
       <Input className="font-mono text-sm" value={form[key]} placeholder={placeholder}
-        onChange={event => setForm({ ...form, [key]: event.target.value })} />
+        onChange={event => setDraft({ ...draft, [key]: event.target.value })} />
     </Label>
   )
   return (
@@ -58,7 +59,7 @@ function Settings({ deviceId, initial, onSaved }: { deviceId: string; initial: T
         <span className="text-xs font-medium text-foreground">Device name</span>
         <div className="flex gap-2">
           <Input className="min-w-0 flex-1 text-sm" value={form.name} placeholder="Living room TV"
-            onChange={event => setForm({ ...form, name: event.target.value })} />
+            onChange={event => setDraft({ ...draft, name: event.target.value })} />
           <Button variant="outline" className="px-3 text-sm" disabled={rename.isPending || !form.name.trim() || form.name.trim() === initial.name}
             onClick={() => rename.mutate()}>Rename</Button>
         </div>
