@@ -471,9 +471,6 @@ async fn config_response(
     match *request.method() {
         Method::POST if request.headers().get(CONTENT_TYPE)
             .is_some_and(|value| value == super::sync::CONTENT_TYPE) => {
-            let relay_peer = relay_peer.ok_or_else(|| ApiError(
-                StatusCode::FORBIDDEN, "Full config sync requires an encrypted Frog relay connection".into()
-            ))?;
             let bytes = bounded_body(request, config::full_sync::LIMIT + 16, "Configuration sync").await?;
             let reply = super::sync::receive(controller, relay_peer, bytes).await?;
             Ok(Response::builder()
@@ -799,23 +796,43 @@ mod tests {
     };
 
     #[tokio::test]
-    async fn full_config_sync_rejects_plain_http_even_with_a_valid_token() {
+    async fn full_config_sync_uses_the_normal_lan_api() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("frog.toml");
         let credentials = Credentials::initialize(&settings_path(&path)).unwrap();
         let token = credentials.token().unwrap();
         let peer = Uuid::new_v4();
-        std::fs::write(&path, "version = 1\ndevices = []\n").unwrap();
+        let source = format!(r#"_frog_config_revision = 1700000000000
+version = 1
+[[devices]]
+id = "{}"
+name = "LAN peer"
+[devices.settings]
+type = "frog"
+host = "127.0.0.1"
+port = 47921
+peer_id = "{peer}"
+token = "{token}"
+mac = ""
+broadcast = "255.255.255.255"
+"#, Uuid::new_v4());
+        std::fs::write(&path, &source).unwrap();
+        config::full_sync::configure(&path, credentials.id, true).unwrap();
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
         let url = format!("http://{}/v1/config", listener.local_addr().unwrap());
-        let task = tokio::spawn(serve(listener, settings_path(&path), controller(path, None, true)));
+        let task = tokio::spawn(serve(listener, settings_path(&path), controller(path.clone(), None, true)));
         let client = http_client(Duration::from_secs(5)).unwrap();
+        let incoming = source.replace("1700000000000", "1700000000001").replace("LAN peer", "Renamed peer");
+        let mut body = peer.as_bytes().to_vec();
+        body.extend_from_slice(incoming.as_bytes());
         let request = || client.post(&url)
             .header(CONTENT_TYPE, crate::frog_api::sync::CONTENT_TYPE)
-            .body(peer.as_bytes().to_vec());
+            .body(body.clone());
         assert_eq!(request().send().await.unwrap().status(), StatusCode::UNAUTHORIZED);
         let reply = request().bearer_auth(&token).send().await.unwrap();
-        assert_eq!(reply.status(), StatusCode::FORBIDDEN);
+        assert_eq!(reply.status(), StatusCode::OK);
+        assert_eq!(reply.text().await.unwrap(), incoming);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), incoming);
         let reply = client.get(&url).bearer_auth(&token).send().await.unwrap();
         assert_eq!(reply.headers().get(CONTENT_TYPE).unwrap(), "application/toml");
         assert!(reply.headers().contains_key(ETAG));

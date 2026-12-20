@@ -533,7 +533,14 @@ pub(super) async fn route(
     call: Call,
     incoming: bool,
 ) -> ApiResult<Value> {
-    if matches!(call.operation, Operation::Intelpark | Operation::GateNumber) {
+    use Operation::*;
+    // Editing saved configuration is local. The executor is used for device
+    // commands and explicit setup, while config sync distributes local edits.
+    if matches!(call.operation,
+        Intelpark | GateNumber | GetLampConfig | SaveLampConfig | GetConfig | SaveConfig
+        | UpdatePixel | SetKettleQuickTemperatures | SetBoschQuickPrograms)
+        || (matches!(call.operation, SaveBoschDishwasher) && call.args["deviceId"].is_string())
+    {
         return call.execute(controller, local).await;
     }
     let config = controller.settings()?;

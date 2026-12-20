@@ -196,16 +196,7 @@ pub(crate) async fn save_frog(
         },
     };
     peer.validate()?;
-    if peer.peer_id.is_none()
-        || peer.relay_peer_id.is_none()
-        || !previous.as_ref().is_some_and(|prior| {
-            prior.host == peer.host
-                && prior.port == peer.port
-                && prior.token == peer.token
-                && prior.relay_peer_id == peer.relay_peer_id
-                && !peer.token.is_empty()
-        })
-    {
+    if previous.is_none() {
         let client = PeerClient::new(&peer)?;
         let identity = client.identify().await?;
         let state = client.state().await?;
@@ -222,7 +213,7 @@ pub(crate) async fn save_frog(
     config::update(&app, |store| {
         if store.devices.iter().any(|device| {
             Some(device.id.as_str()) != device_id.as_deref()
-                && matches!(&device.settings, DeviceSettings::Frog(existing) if existing.peer_id == peer.peer_id)
+                && matches!(&device.settings, DeviceSettings::Frog(existing) if peer.peer_id.is_some() && existing.peer_id == peer.peer_id)
         }) {
             return Err("This Frog instance is already in Devices".into());
         }

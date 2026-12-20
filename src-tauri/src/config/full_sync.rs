@@ -19,6 +19,8 @@ struct State {
     // Keep the transport connections independently of the replicated file. A
     // valid snapshot need not list the Frog that originally sent it.
     peers: BTreeMap<Uuid, FrogConfig>,
+    #[serde(default)]
+    includes_lan_peers: bool,
 }
 
 #[derive(Serialize)]
@@ -81,22 +83,23 @@ fn transport_peers(config: &AppConfig, local: Uuid) -> BTreeMap<Uuid, FrogConfig
                 return None;
             };
             let id = peer.peer_id?;
-            let relay_id = peer.relay_peer_id.as_deref()?;
-            (id != local && !relay_id.is_empty() && !peer.token.is_empty())
-                .then(|| (id, peer.clone()))
+            (id != local && !peer.token.is_empty()).then(|| (id, peer.clone()))
         })
         .collect()
 }
 
-fn configure(path: &Path, local: Uuid, enabled: bool) -> Result<(), String> {
+pub(crate) fn configure(path: &Path, local: Uuid, enabled: bool) -> Result<(), String> {
     let _guard = super::lock(path)?;
     let mut state = read_state(path)?;
     if enabled {
         let config = super::read_file_unlocked(path)?.ok_or("Frog config is unavailable")?;
         state.peers.extend(transport_peers(&config, local));
         if state.peers.is_empty() {
-            return Err("Add a saved Frog with an encrypted relay connection before turning on full config sync.".into());
+            return Err(
+                "Add a saved Frog with an API token before turning on full config sync.".into(),
+            );
         }
+        state.includes_lan_peers = true;
         let modified = fs::metadata(path)
             .and_then(|file| file.modified())
             .map_err(|error| error.to_string())?;
@@ -120,14 +123,42 @@ fn configure(path: &Path, local: Uuid, enabled: bool) -> Result<(), String> {
     )
 }
 
-pub(crate) fn targets(path: &Path) -> Result<Vec<FrogConfig>, String> {
+fn migrate_lan_peers(path: &Path, local: Uuid, mut state: State) -> Result<State, String> {
+    if state.enabled && !state.includes_lan_peers {
+        let config = super::read_file_unlocked(path)?.ok_or("Frog config is unavailable")?;
+        state.peers.extend(transport_peers(&config, local));
+        state.includes_lan_peers = true;
+        write_private(
+            &state_path(path),
+            &serde_json::to_vec(&state).map_err(|error| error.to_string())?,
+        )?;
+    }
+    Ok(state)
+}
+
+pub(crate) fn targets(path: &Path, local: Uuid) -> Result<Vec<FrogConfig>, String> {
     let _guard = super::lock(path)?;
-    let state = read_state(path)?;
-    Ok(if state.enabled {
-        state.peers.into_values().collect()
-    } else {
-        Vec::new()
-    })
+    let mut state = migrate_lan_peers(path, local, read_state(path)?)?;
+    if !state.enabled {
+        return Ok(Vec::new());
+    }
+    let config = super::read_file_unlocked(path)?.ok_or("Frog config is unavailable")?;
+    let mut changed = false;
+    for (id, peer) in transport_peers(&config, local) {
+        if let Some(saved) = state.peers.get_mut(&id) {
+            if *saved != peer {
+                *saved = peer;
+                changed = true;
+            }
+        }
+    }
+    if changed {
+        write_private(
+            &state_path(path),
+            &serde_json::to_vec(&state).map_err(|error| error.to_string())?,
+        )?;
+    }
+    Ok(state.peers.into_values().collect())
 }
 
 pub(crate) fn report(id: Uuid) {
@@ -139,16 +170,15 @@ pub(crate) fn report(id: Uuid) {
 pub(crate) fn exchange(
     path: &Path,
     peer: Uuid,
-    relay_peer: &str,
+    relay_peer: Option<&str>,
     received: Option<&[u8]>,
 ) -> Result<(Vec<u8>, bool), String> {
     let _guard = super::lock(path)?;
     let state = read_state(path)?;
     if !state.enabled
-        || !state
-            .peers
-            .get(&peer)
-            .is_some_and(|entry| entry.relay_peer_id.as_deref() == Some(relay_peer))
+        || !state.peers.get(&peer).is_some_and(|entry| {
+            relay_peer.is_none_or(|id| entry.relay_peer_id.as_deref() == Some(id))
+        })
     {
         return Err("This Frog is not an enabled full config sync peer".into());
     }
@@ -261,10 +291,10 @@ broadcast = "255.255.255.255"
         configure(&mac, mac_id, true).unwrap();
         configure(&phone, phone_id, true).unwrap();
 
-        let (outgoing, _) = exchange(&mac, phone_id, &phone_relay, None).unwrap();
-        assert!(exchange(&phone, mac_id, &phone_relay, Some(&outgoing)).is_err());
+        let (outgoing, _) = exchange(&mac, phone_id, Some(&phone_relay), None).unwrap();
+        assert!(exchange(&phone, mac_id, Some(&phone_relay), Some(&outgoing)).is_err());
         assert_eq!(fs::read_to_string(&phone).unwrap(), old);
-        let (reply, changed) = exchange(&phone, mac_id, &mac_relay, Some(&outgoing)).unwrap();
+        let (reply, changed) = exchange(&phone, mac_id, Some(&mac_relay), Some(&outgoing)).unwrap();
         assert!(changed);
         assert_eq!(fs::read(&mac).unwrap(), fs::read(&phone).unwrap());
         assert_eq!(
@@ -273,20 +303,32 @@ broadcast = "255.255.255.255"
         );
         assert_eq!(reply, new.as_bytes());
         assert!(
-            !exchange(&phone, mac_id, &mac_relay, Some(old.as_bytes()))
+            !exchange(&phone, mac_id, Some(&mac_relay), Some(old.as_bytes()))
                 .unwrap()
                 .1
         );
-        assert_eq!(targets(&phone).unwrap()[0].peer_id, Some(mac_id));
+        assert_eq!(targets(&phone, phone_id).unwrap()[0].peer_id, Some(mac_id));
+
+        super::super::update_file(&mac, |config| {
+            let DeviceSettings::Frog(peer) = &mut config.devices[0].settings else {
+                panic!("expected a Frog peer");
+            };
+            peer.host = "192.168.1.178".into();
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(targets(&mac, mac_id).unwrap()[0].host, "192.168.1.178");
+        let (updated, _) = exchange(&mac, phone_id, None, None).unwrap();
+        exchange(&phone, mac_id, None, Some(&updated)).unwrap();
 
         super::super::update_file(&phone, |config| {
             config.devices[0].name = "New phone name".into();
             Ok(())
         })
         .unwrap();
-        let (outgoing, _) = exchange(&phone, mac_id, &mac_relay, None).unwrap();
+        let (outgoing, _) = exchange(&phone, mac_id, Some(&mac_relay), None).unwrap();
         assert!(
-            exchange(&mac, phone_id, &phone_relay, Some(&outgoing))
+            exchange(&mac, phone_id, Some(&phone_relay), Some(&outgoing))
                 .unwrap()
                 .1
         );

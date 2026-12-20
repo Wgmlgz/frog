@@ -1,7 +1,6 @@
 use super::{
-    client::{PeerClient, Route},
-    credentials::Credentials,
-    internal, settings_path, ApiError, ApiResult, Controller,
+    client::PeerClient, credentials::Credentials, internal, settings_path, ApiError, ApiResult,
+    Controller,
 };
 use crate::config::full_sync as store;
 use futures::StreamExt;
@@ -20,7 +19,7 @@ pub(super) async fn run(controller: Arc<Controller>) {
         let path = controller.config_path.clone();
         let Ok(Ok((local, targets))) = tokio::task::spawn_blocking(move || {
             let local = Credentials::read(&settings_path(&path))?.id;
-            store::targets(&path).map(|targets| (local, targets))
+            store::targets(&path, local).map(|targets| (local, targets))
         })
         .await
         else {
@@ -48,11 +47,7 @@ async fn connect(
     remote: Uuid,
 ) -> ApiResult<()> {
     let api = PeerClient::new(peer).map_err(internal)?;
-    let relay_peer = peer
-        .relay_peer_id
-        .as_deref()
-        .ok_or_else(|| internal("Missing encrypted relay peer ID"))?;
-    let document = exchange(controller, remote, relay_peer.to_owned(), None).await?;
+    let document = exchange(controller, remote, None, None).await?;
     let mut body = local.as_bytes().to_vec();
     body.extend_from_slice(&document);
     let headers = header::HeaderMap::from_iter([(
@@ -60,13 +55,7 @@ async fn connect(
         header::HeaderValue::from_static(CONTENT_TYPE),
     )]);
     let reply = api
-        .request(
-            Method::POST,
-            "/v1/config",
-            headers,
-            body.into(),
-            Some(Route::Relay),
-        )
+        .request(Method::POST, "/v1/config", headers, body.into(), None)
         .await
         .map_err(internal)?;
     if !reply.status.is_success() {
@@ -85,13 +74,13 @@ async fn connect(
             "Invalid Frog sync response".into(),
         ));
     }
-    exchange(controller, remote, relay_peer.to_owned(), Some(reply.body)).await?;
+    exchange(controller, remote, None, Some(reply.body)).await?;
     Ok(())
 }
 
 pub(super) async fn receive(
     controller: &Controller,
-    relay_peer: libp2p::PeerId,
+    relay_peer: Option<libp2p::PeerId>,
     body: Bytes,
 ) -> ApiResult<Vec<u8>> {
     let peer = body
@@ -99,7 +88,13 @@ pub(super) async fn receive(
         .and_then(|bytes| Uuid::from_slice(bytes).ok())
         .ok_or_else(|| ApiError(StatusCode::BAD_REQUEST, "Missing Frog sync peer ID".into()))?;
     let document = (body.len() > 16).then(|| body.slice(16..));
-    let reply = exchange(controller, peer, relay_peer.to_string(), document).await?;
+    let reply = exchange(
+        controller,
+        peer,
+        relay_peer.map(|id| id.to_string()),
+        document,
+    )
+    .await?;
     store::report(peer);
     Ok(reply)
 }
@@ -107,12 +102,12 @@ pub(super) async fn receive(
 async fn exchange(
     controller: &Controller,
     peer: Uuid,
-    relay_peer: String,
+    relay_peer: Option<String>,
     received: Option<Bytes>,
 ) -> ApiResult<Vec<u8>> {
     let path = controller.config_path.clone();
     let (document, changed) = tokio::task::spawn_blocking(move || {
-        store::exchange(&path, peer, &relay_peer, received.as_deref())
+        store::exchange(&path, peer, relay_peer.as_deref(), received.as_deref())
     })
     .await
     .map_err(internal)?

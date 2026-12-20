@@ -451,7 +451,9 @@ pub(crate) fn save(
     };
     settings.ip = ip;
     settings.validate()?;
-    read_status(&mut Session::connect(&settings)?, &settings.profile)?;
+    if id.is_none() {
+        read_status(&mut Session::connect(&settings)?, &settings.profile)?;
+    }
     config::update_file(path, |config| {
         if config.devices.iter().any(|device| {
             Some(device.id.as_str()) != id.as_deref()

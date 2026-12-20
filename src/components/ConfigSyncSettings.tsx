@@ -35,7 +35,7 @@ export default function ConfigSyncSettings() {
     {status.data && <>
       <p className="text-sm text-muted-foreground">
         {status.data.enabled
-          ? status.data.connected ? 'Connected to a sync peer.' : 'Sync is on · waiting for an encrypted peer.'
+          ? status.data.connected ? 'Connected to a sync peer.' : 'Sync is on · waiting for a peer.'
           : 'Sync is off. Turning it on shares the full configuration, including credentials and account sessions, with saved Frogs that also enable full sync.'}
       </p>
       <div>

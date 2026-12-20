@@ -27,7 +27,7 @@ Existing Computer entries become Frog peers and retain their names, addresses, a
 
 ### Config sync
 
-Add each participating Frog as a peer with a working relay connection, then choose **Turn on sync** under **Settings → Config sync** on each installation. Full config sync requires a current build on each device and uses Frog’s encrypted relay transport.
+Add each participating Frog as a peer, then choose **Turn on sync** under **Settings → Config sync** on each installation. Full config sync requires a current build on each device and uses the same LAN-first connection as the Frog API, with relay fallback.
 
 The newest saved `frog.toml` is replicated byte for byte, including device order, settings, credentials, and account sessions. Frog keeps the previous file as `frog.before-full-sync.toml` before applying a different snapshot. Matching snapshots show the same revision. The sync connection list is kept separately so peers remain reachable even when the shared file does not list the installation that sent it.
 

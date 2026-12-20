@@ -6,7 +6,10 @@ import App from './App'
 import './index.css'
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: true } },
+  defaultOptions: {
+    queries: { networkMode: 'always', retry: false, refetchOnWindowFocus: true },
+    mutations: { networkMode: 'always' },
+  },
 })
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
