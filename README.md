@@ -31,7 +31,7 @@ Add each participating Frog to the other devices' peer lists, then choose **Turn
 
 Frog syncs device names and supported non-secret settings by device UUID. Device credentials, accounts, Frog peer entries, controller selection, and display order are per installation. For existing installations, a backup from the same starting configuration gives matching device UUIDs. A newly synced device may need local credentials before it can be controlled.
 
-The revision shown under **Config sync** counts saves that changed the local configuration, including settings that stay on this device. Conflicting settings appear there too.
+Under **Config sync**, the shared revision identifies the current synced settings. Matching settings show the same number, regardless of edit history. Local revision counts saves that changed the configuration on this device. Conflicting settings also appear here.
 
 ### Frog HTTP API
 

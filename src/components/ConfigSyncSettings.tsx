@@ -6,7 +6,8 @@ import { toast } from 'sonner'
 
 type Status = {
   enabled: boolean
-  revision: number
+  revision: number | null
+  local_revision: number
   peer_count: number
   connected: boolean
   conflicts: { key: string; label: string; choices: string[] }[]
@@ -40,8 +41,8 @@ export default function ConfigSyncSettings() {
   return <Card className="gap-4 p-5">
     <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
       <h2 className="text-sm font-semibold">Config sync</h2>
-      {status.data && <span className="text-sm tabular-nums text-muted-foreground"
-        title="Revision of the configuration saved on this device">Revision {status.data.revision.toLocaleString()}</span>}
+      {status.data?.revision != null && <span className="text-sm tabular-nums text-muted-foreground"
+        title="Matching synced settings have the same revision">Revision {status.data.revision}</span>}
     </div>
     {status.error && <p role="alert" className="text-sm text-destructive">{String(status.error)}</p>}
     {status.data && <>
@@ -50,6 +51,7 @@ export default function ConfigSyncSettings() {
           ? status.data.connected ? 'Connected to a sync peer.' : 'Sync is on · waiting for a peer.'
           : 'Sync is off. Turning it on shares device settings with saved Frogs that also have sync on.'}
       </p>
+      <p className="text-sm tabular-nums text-muted-foreground">Local revision {status.data.local_revision}</p>
       {status.data.peer_count === 0 &&
         <p className="text-sm text-muted-foreground">Add another Frog in Devices to sync with it.</p>}
       <div>

@@ -20,6 +20,7 @@ type Fields = BTreeMap<String, String>;
 type Devices = BTreeMap<String, Fields>;
 
 const REVISION_KEY: &str = "frog_edit";
+const PROJECTION_VERSION: u8 = 1;
 pub(crate) const LIMIT: usize = 2 * 1024 * 1024 - 16;
 
 #[derive(Default, Serialize, Deserialize)]
@@ -46,6 +47,8 @@ struct Store {
     baseline: Devices,
     #[serde(default)]
     pending_projection: bool,
+    #[serde(default)]
+    projection_version: u8,
 }
 
 mod binary {
@@ -78,7 +81,8 @@ pub(crate) fn report(peer: Uuid, success: bool) {
 #[derive(Serialize)]
 pub(crate) struct Status {
     enabled: bool,
-    revision: i64,
+    revision: Option<u64>,
+    local_revision: i64,
     peer_count: usize,
     connected: bool,
     conflicts: Vec<Conflict>,
@@ -230,14 +234,60 @@ fn removed(doc: &AutoCommit, id: &str) -> Result<bool, String> {
 }
 
 fn proposals(doc: &AutoCommit, key: &str) -> Result<Vec<Proposal>, String> {
-    doc.get_all(ROOT, key)
-        .map_err(error)?
+    let values = doc.get_all(ROOT, key).map_err(error)?;
+    let mut proposals = values
         .into_iter()
-        .map(|(value, _)| {
+        .map(|(value, operation)| {
             let text = value.as_str().ok_or("Invalid Frog sync field")?;
-            serde_json::from_str(text).map_err(|_| "Invalid Frog sync field".into())
+            let proposal: Proposal =
+                serde_json::from_str(text).map_err(|_| "Invalid Frog sync field")?;
+            Ok::<_, String>((proposal, operation))
         })
-        .collect()
+        .collect::<Result<Vec<_>, _>>()?;
+    if proposals
+        .windows(2)
+        .any(|pair| pair[0].0.value != pair[1].0.value)
+    {
+        let mut snapshot = doc.clone();
+        let document = snapshot.document();
+        let mut pending: Vec<_> = proposals
+            .iter()
+            .filter_map(|(_, operation)| document.hash_for_opid(operation))
+            .filter_map(|hash| document.get_change_meta_by_hash(&hash))
+            .flat_map(|change| change.deps)
+            .collect();
+        let mut visited = BTreeSet::new();
+        let mut initial_values = BTreeSet::new();
+        while let Some(hash) = pending.pop() {
+            if !visited.insert(hash) {
+                continue;
+            }
+            if let Some(change) = document.get_change_meta_by_hash(&hash) {
+                if change.deps.is_empty() {
+                    for (value, _) in document.get_all_at(ROOT, key, &[hash]).map_err(error)? {
+                        if let Some(value) = value.as_str() {
+                            let initial: Proposal = serde_json::from_str(value).map_err(error)?;
+                            initial_values.insert(initial.value);
+                        }
+                    }
+                } else {
+                    pending.extend(change.deps);
+                }
+            }
+        }
+        // Independent first snapshots can leave identical seed values behind after a rename.
+        proposals.retain(|(proposal, operation)| {
+            let initial = document
+                .hash_for_opid(operation)
+                .and_then(|hash| document.get_change_meta_by_hash(&hash))
+                .is_some_and(|change| change.deps.is_empty());
+            !initial || !initial_values.contains(&proposal.value)
+        });
+    }
+    Ok(proposals
+        .into_iter()
+        .map(|(proposal, _)| proposal)
+        .collect())
 }
 
 fn field_value(proposals: &[Proposal]) -> (Option<String>, bool) {
@@ -312,6 +362,30 @@ fn doc_ids(doc: &AutoCommit) -> BTreeSet<String> {
             Some(id.into())
         })
         .collect()
+}
+
+fn shared_revision(doc: &AutoCommit) -> Result<u64, String> {
+    let mut devices = Devices::new();
+    for id in doc_ids(doc) {
+        if removed(doc, &id)? {
+            continue;
+        }
+        let Some(kind) = resolved_field(doc, &format!("{id}/type"))? else {
+            continue;
+        };
+        let kind: String = serde_json::from_str(&kind).map_err(error)?;
+        let mut fields = Fields::from([("type".into(), kind.clone())]);
+        for field in std::iter::once("name").chain(groups(&kind).iter().map(|(field, _)| *field)) {
+            if let Some(value) = resolved_field(doc, &format!("{id}/{field}"))? {
+                fields.insert(field.to_string(), value);
+            }
+        }
+        devices.insert(id, fields);
+    }
+    let digest = Sha256::digest(serde_json::to_vec(&devices).map_err(error)?);
+    Ok(u64::from_be_bytes([
+        0, 0, digest[0], digest[1], digest[2], digest[3], digest[4], digest[5],
+    ]))
 }
 
 fn new_doc(config: &AppConfig) -> Result<(Store, AutoCommit), String> {
@@ -436,6 +510,7 @@ fn commit(
         return Err("Frog sync history exceeds the supported size".into());
     }
     store.baseline = snapshot(config)?;
+    store.projection_version = PROJECTION_VERSION;
     store.pending_projection = changed;
     save_store(path, store)?;
     if changed {
@@ -546,7 +621,8 @@ pub(crate) fn config_sync_status(app: tauri::AppHandle) -> Result<Status, String
     let Some(mut store) = read_store(&path)? else {
         return Ok(Status {
             enabled: false,
-            revision: super::config_revision(&path)?,
+            revision: None,
+            local_revision: super::config_revision(&path)?,
             peer_count: peer_ids.len(),
             connected: false,
             conflicts: Vec::new(),
@@ -556,7 +632,8 @@ pub(crate) fn config_sync_status(app: tauri::AppHandle) -> Result<Status, String
     let doc = load_doc(&store)?;
     Ok(Status {
         enabled: store.mode.enabled(),
-        revision: super::config_revision(&path)?,
+        revision: Some(shared_revision(&doc)?),
+        local_revision: super::config_revision(&path)?,
         peer_count: peer_ids.len(),
         connected: store.mode.enabled() && connected,
         conflicts: conflicts(&config, &doc)?,
@@ -635,7 +712,7 @@ pub(crate) fn exchange(
         let mut other = AutoCommit::load(bytes).map_err(|_| "Invalid Frog sync document")?;
         doc.merge(&mut other).map_err(error)?;
     }
-    let changed = if doc.get_heads() == before {
+    let changed = if doc.get_heads() == before && store.projection_version == PROJECTION_VERSION {
         recovered
     } else {
         commit(path, &mut store, &mut doc, &mut config)? || recovered
@@ -1020,6 +1097,32 @@ root_private_key = "local test credential"
         assert!(!super::super::export_file(&path)
             .unwrap()
             .contains("_frog_config_revision"));
+    }
+
+    #[test]
+    fn shared_revision_matches_current_settings_after_independent_renames() {
+        let mut config = fixture();
+        let (mut store, mut edited) = new_doc(&config).unwrap();
+        let old_revision = shared_revision(&edited).unwrap();
+
+        // A legacy install can have an independent seed for the same device settings.
+        let mut peer = AutoCommit::new();
+        write_delta(&mut peer, &Devices::new(), &snapshot(&config).unwrap()).unwrap();
+        assert_eq!(shared_revision(&peer).unwrap(), old_revision);
+        for name in ["First rename", "Final rename"] {
+            config.device_mut(TV).unwrap().name = name.into();
+            capture(&config, &mut store, &mut edited).unwrap();
+        }
+        peer.merge(&mut edited).unwrap();
+        let mut projected = fixture();
+        project(&mut projected, &peer).unwrap();
+        assert_eq!(projected.device(TV).unwrap().name, "Final rename");
+        assert!(conflicts(&projected, &peer).unwrap().is_empty());
+        assert_eq!(
+            shared_revision(&peer).unwrap(),
+            shared_revision(&edited).unwrap()
+        );
+        assert_ne!(shared_revision(&peer).unwrap(), old_revision);
     }
 
     #[test]
