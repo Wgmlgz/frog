@@ -12,9 +12,9 @@ import { invoke as nativeInvoke, isTauri } from '@tauri-apps/api/core'
 import { invoke, setSetupExecutor } from '@/lib/frog-api'
 import { DefaultDeviceExecutor, SetupExecutor } from '@/components/FrogExecutor'
 import { listen } from '@tauri-apps/api/event'
-import { ArrowLeft, ChevronRight, ClipboardCopy, ClipboardPaste, Coffee, House, LayoutGrid, Lightbulb, Monitor, Settings, Tv2, UserRound, Smartphone, WashingMachine } from 'lucide-react'
+import { ArrowLeft, ChevronRight, ClipboardCopy, ClipboardPaste, Coffee, SquareTerminal, House, LayoutGrid, Lightbulb, Monitor, Settings, Tv2, UserRound, Smartphone, WashingMachine } from 'lucide-react'
 import GateIcon from './devices/gate/GateIcon'
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import BedsideLampPanel from './devices/bedside-lamp/BedsideLampPanel'
 import TvPanel from './devices/tv/TvPanel'
@@ -38,9 +38,13 @@ import { gatesKey } from './devices/gate/intelpark'
 import { isLamp, type Device } from './devices/types'
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
 
+const CodexPage = lazy(() => import('./codex/CodexPage'))
+const desktopApp = isTauri() && !/Android|iPhone|iPad/i.test(navigator.userAgent)
+
 const pages = [
   { id: 'main', label: 'Main', icon: House },
   { id: 'devices', label: 'Devices', icon: LayoutGrid },
+  ...(desktopApp ? [{ id: 'codex', label: 'Codex', icon: SquareTerminal } as const] : []),
   { id: 'settings', label: 'Settings', icon: Settings },
 ] as const
 type Page = (typeof pages)[number]['id']
@@ -52,7 +56,7 @@ function PageNavigation({ page, inDetail, onNavigate }: {
 }) {
   return <nav aria-label="Pages" data-detail={inDetail}
     className="order-1 mb-4 data-[detail=true]:hidden desktop:sticky desktop:top-0 desktop:col-start-1 desktop:row-span-2 desktop:row-start-1 desktop:mb-0 desktop:block desktop:h-screen desktop:overflow-y-auto desktop:border-e desktop:bg-card desktop:px-4 desktop:py-6 desktop:data-[detail=true]:block">
-    <div className="grid min-h-11 grid-cols-3 gap-0.5 rounded-lg bg-muted p-[3px] desktop:grid-cols-1 desktop:gap-1 desktop:bg-transparent desktop:p-0">
+    <div className="grid min-h-11 grid-flow-col auto-cols-fr gap-0.5 rounded-lg bg-muted p-[3px] desktop:grid-flow-row desktop:grid-cols-1 desktop:gap-1 desktop:bg-transparent desktop:p-0">
       {pages.map(({ id, label, icon: Icon }) => <button key={id} type="button" data-active={page === id}
         aria-current={page === id ? inDetail ? 'true' : 'page' : undefined} onClick={() => onNavigate(id)}
         className="flex items-center justify-center gap-2.5 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring data-[active=true]:bg-background data-[active=true]:text-foreground data-[active=true]:shadow-xs desktop:min-h-10.5 desktop:justify-start desktop:px-2.5 desktop:hover:bg-accent desktop:data-[active=true]:bg-accent desktop:data-[active=true]:font-semibold desktop:data-[active=true]:shadow-none">
@@ -212,7 +216,7 @@ export default function App() {
           <h1 ref={heading} id="page-title" tabIndex={-1} className="truncate text-2xl font-semibold tracking-tight outline-none desktop:text-3xl/none">{title}</h1>
           {selected && !accountPage && <p className="font-mono truncate text-[11px] text-muted-foreground">{selected.address}</p>}
         </div>
-        {!intelparkPage && <ControlPathIndicator target={accountPage || adding
+        {!intelparkPage && page !== 'codex' && <ControlPathIndicator target={accountPage || adding
           ? { type: 'workflow', executor: workflowExecutor }
           : selected?.type === 'frog'
             ? { type: 'frog_peer', device_id: selected.id }
@@ -221,7 +225,7 @@ export default function App() {
 
       <main className={`@container order-2 min-w-0 desktop:col-start-2 desktop:row-start-2 desktop:pb-8 ${workspaceWidth}`} aria-labelledby="page-title">
       <div className={wide ? undefined : 'desktop:max-w-2xl'}>
-      {!detail && page !== 'settings' && !!configNotices.data?.length && <details className="mb-4 rounded-lg border bg-card px-4 py-3 text-sm">
+      {!detail && page !== 'settings' && page !== 'codex' && !!configNotices.data?.length && <details className="mb-4 rounded-lg border bg-card px-4 py-3 text-sm">
         <summary className="cursor-pointer font-medium">
           Skipped {configNotices.data.length} device {configNotices.data.length === 1 ? 'entry' : 'entries'} in Frog config
         </summary>
@@ -269,7 +273,9 @@ export default function App() {
               onDetails={setSelectedId} />}
             {kitchen.length > 0 && <KitchenCard devices={kitchen} onOpen={setSelectedId} />}
           </div>
-        </> : page === 'devices' ? <>
+        </> : page === 'codex' ? (
+          <Suspense fallback={<p role="status">Loading Codex...</p>}><CodexPage /></Suspense>
+        ) : page === 'devices' ? <>
           {devices.error && <p className="mb-4 text-sm text-destructive">{message(devices.error)}</p>}
           <DeviceGrid devices={deviceOrderDraft ?? devices.data ?? []} sorting={deviceOrderDraft !== null}
             onOpen={setSelectedId} onAdd={() => setAdding(true)} onReorder={reorderDevice} />

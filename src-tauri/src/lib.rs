@@ -1,5 +1,7 @@
 mod autostart;
 mod cloud;
+#[cfg(desktop)]
+mod codex;
 mod config;
 mod devices;
 mod discovery;
@@ -63,6 +65,34 @@ pub fn run() {
     let builder = builder.invoke_handler(tauri::generate_handler![
         frog_api::operations::frog_operation,
         frog_api::server::device_control_path,
+        #[cfg(desktop)]
+        codex::codex_stop_gui,
+        #[cfg(desktop)]
+        codex::codex_start_gui,
+        #[cfg(desktop)]
+        codex::codex_switch_account_and_relaunch,
+        #[cfg(desktop)]
+        codex::codex_get_cli_overview,
+        #[cfg(desktop)]
+        codex::codex_switch_account,
+        #[cfg(desktop)]
+        codex::codex_remove_accounts,
+        #[cfg(desktop)]
+        codex::codex_start_login,
+        #[cfg(desktop)]
+        codex::codex_run_import,
+        #[cfg(desktop)]
+        codex::codex_set_auto_switch,
+        #[cfg(desktop)]
+        codex::codex_set_auto_switch_thresholds,
+        #[cfg(desktop)]
+        codex::codex_set_api_mode,
+        #[cfg(desktop)]
+        codex::codex_clean_accounts,
+        #[cfg(desktop)]
+        codex::codex_get_command_help,
+        #[cfg(desktop)]
+        codex::codex_run_raw_command,
         open_pixel_host_settings,
         frog_api::server::copy_api_token,
         config::export_config_to_clipboard,

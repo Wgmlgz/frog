@@ -4,6 +4,12 @@ Frog is a Tauri app for controlling devices on your network. It supports any num
 
 The app uses Tauri 2, React 19, TypeScript, Vite, Tailwind CSS 4, and TanStack Query. CI builds Windows, Linux, and Apple Silicon macOS.
 
+## Codex on desktop
+
+Open **Codex** in the sidebar to see remaining usage, switch accounts, or stop, launch and restart the local Codex app. **Switch + Relaunch** closes Codex before changing accounts. Save any work in progress first.
+
+Install the CLI with `npm install -g @loongphy/codex-auth`. If Frog cannot find it, set the executable path under **Codex → Settings**. Use **Add** to sign in or import accounts and **Console** for command help and output. The CLI manages account files on this computer. Frog keeps these commands out of its network API and does not sync Codex accounts to peers.
+
 ## Architecture
 
 - Rust owns device settings, root SSH, internal webOS Luna calls, audio, and Bluetooth reconnect logic.

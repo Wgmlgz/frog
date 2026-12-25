@@ -65,3 +65,14 @@ windows-sys = { version = "0.61", features = ["Win32_System_Power"] }
 [target.'cfg(target_os = "android")'.dependencies]
 tauri-plugin-tv-python = { path = "../tauri-plugin-tv-python" }
 jni = "0.21"
+
+[target.'cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))'.dependencies]
+regex = "1"
+shlex = "2"
+
+[target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
+sysinfo = { version = "0.33", default-features = false, features = ["system"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSRunningApplication"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["NSString"] }
