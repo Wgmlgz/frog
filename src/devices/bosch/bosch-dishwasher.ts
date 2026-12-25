@@ -8,7 +8,7 @@ export type DishwasherStatus = {
   canStop: boolean
 }
 
-type Action = { type: 'start'; program: number } | { type: 'stop' }
+type Action = { type: 'start'; program: number } | { type: 'stop' } | { type: 'set_option'; uid: number; value: boolean }
 type Program = DishwasherStatus['programs'][number]
 
 export function dishwasherQuery({ id: deviceId, address }: Device) {

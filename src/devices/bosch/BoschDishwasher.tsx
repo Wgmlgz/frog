@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import {
   AlertCircle, CheckCircle2, Clock, DoorClosed, DoorOpen, Leaf, List, Pause, Play,
-  Power, Radio, RefreshCw, Settings2, Square, WashingMachine,
+  Power, Radio, RefreshCw, Settings2, Square, WashingMachine, Volume2, Zap,
 } from 'lucide-react'
 import { useState } from 'react'
 import ConfirmAction from '@/components/ConfirmAction'
@@ -150,6 +150,12 @@ export default function BoschDishwasher({ device, onUpdated, onRemove, isRemovin
   const activeProgram = typeof fields?.active_program === 'string' ? fields.active_program : undefined
   const selectedProgram = typeof fields?.selected_program === 'string' ? fields.selected_program : undefined
   const shownProgram = running ? activeProgram ?? selectedProgram : selectedProgram
+  const phase = typeof fields?.program_phase === 'string' ? fields.program_phase : undefined
+  const phaseNames: Record<string, string> = { PreRinse: 'Pre-rinsing', MainWash: 'Washing', FinalRinse: 'Rinsing', Drying: 'Drying' }
+  const estimated = fields?.remaining_program_time_is_estimated === true
+  const secondsLeft = typeof fields?.remaining_program_time === 'number' ? fields.remaining_program_time : undefined
+  const finishAt = secondsLeft !== undefined && running
+    ? new Date(Date.now() + secondsLeft * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : undefined
   const presets = quickPrograms(data?.programs ?? [], device.quick_programs)
   const program = data?.programs.find(program => String(program.uid) === programId)
   const StatusIcon = failed ? AlertCircle : doorOpen ? DoorOpen : paused ? Pause
@@ -179,7 +185,7 @@ export default function BoschDishwasher({ device, onUpdated, onRemove, isRemovin
             <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-background/75"><StatusIcon size={24} /></span>
             <div className="min-w-0">
               <h2 className="text-2xl font-semibold leading-tight tracking-tight sm:text-3xl">{headline}</h2>
-              {shownProgram && <p className="mt-1 text-sm text-muted-foreground">{programName(shownProgram)}</p>}
+              {(shownProgram || phaseNames[phase ?? '']) && <p className="mt-1 text-sm text-muted-foreground">{shownProgram ? programName(shownProgram) : ''}{shownProgram && phaseNames[phase ?? ''] ? ' · ' : ''}{phaseNames[phase ?? '']}</p>}
             </div>
           </div>
           <Button variant="outline" size="icon-sm" aria-label="Refresh dishwasher status"
@@ -191,6 +197,7 @@ export default function BoschDishwasher({ device, onUpdated, onRemove, isRemovin
             <div className="flex items-center gap-2"><Clock size={18} />
               <span className="text-xl font-semibold tabular-nums">{remaining ? `${remaining} ${delayed ? 'cycle time' : 'left'}` : 'Time unavailable'}</span>
             </div>
+            {finishAt && !delayed && <span className="text-sm text-muted-foreground">Finish{estimated ? ' (estimated)' : ''} at {finishAt}</span>}
             {progress !== undefined && <span className="text-3xl font-semibold tabular-nums">{progress}%</span>}
           </div>
           {progress !== undefined && <div role="progressbar" aria-label="Wash progress" aria-valuenow={progress}
@@ -202,6 +209,19 @@ export default function BoschDishwasher({ device, onUpdated, onRemove, isRemovin
       </Card>}
       {data && (running || data.programs.length > 0) && <Card className="gap-3 p-5">
         {running ? <>
+          {(fields?.vario_speed_plus !== undefined || fields?.silence_on_demand !== undefined) && <>
+            <div className="grid grid-cols-2 gap-2">
+              {fields?.vario_speed_plus !== undefined && <Button variant={fields.vario_speed_plus === true ? 'default' : 'outline'} className="min-h-11" disabled={busy}
+                onClick={() => control.mutate({ type: 'set_option', uid: 5127, value: fields.vario_speed_plus !== true })}>
+                <Zap />SpeedPerfect+
+              </Button>}
+              {fields?.silence_on_demand !== undefined && <Button variant={fields.silence_on_demand === true ? 'default' : 'outline'} className="min-h-11" disabled={busy}
+                onClick={() => control.mutate({ type: 'set_option', uid: 5136, value: fields.silence_on_demand !== true })}>
+                <Volume2 />Quiet
+              </Button>}
+            </div>
+            <p className="text-xs text-muted-foreground">Options can be changed while this cycle is running when supported by your dishwasher.</p>
+          </>}
           <ConfirmAction title="Stop the dishwasher?" description="The active wash program will be cancelled."
             label="Stop program" destructive onConfirm={() => control.mutate({ type: 'stop' })}>
             <Button className="min-h-11 w-full" variant="destructive" disabled={busy || !data.canStop || ending}>

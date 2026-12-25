@@ -327,8 +327,13 @@ fn read_status(session: &mut Session, profile: &Profile) -> Result<Status, Strin
                 | "RemoteControlStartAllowed"
                 | "RemainingProgramTime"
                 | "ProgramProgress"
+                | "ProgramPhase"
                 | "SelectedProgram"
                 | "ActiveProgram"
+                | "RemainingProgramTimeIsEstimated"
+                | "VarioSpeedPlus"
+                | "SilenceOnDemand"
+                | "SilenceOnDemandRemainingTime"
         ) {
             continue;
         }
@@ -388,6 +393,7 @@ fn settings(path: &Path, id: &str) -> Result<BoschConfig, String> {
 pub(crate) enum Action {
     Start { program: u32 },
     Stop,
+    SetOption { uid: u32, value: bool },
 }
 
 pub(crate) fn operate(
@@ -415,6 +421,16 @@ pub(crate) fn operate(
                 "POST",
                 Some(json!([{ "uid": uid, "value": true }])),
             )?;
+        }
+        Some(Action::SetOption { uid, value }) => {
+            let feature = settings.profile.features.get(&uid.to_string())
+                .ok_or("This option is not advertised by the saved profile")?;
+            if feature.available == Some(false)
+                || !matches!(feature.kind.as_str(), "option" | "setting")
+                || !matches!(short_name(feature), "VarioSpeedPlus" | "SilenceOnDemand") {
+                return Err("This dishwasher option cannot be changed while running".into());
+            }
+            session.request("/ro/values", "POST", Some(json!([{ "uid": uid, "value": value }])))?;
         }
         None => return read_status(&mut session, &settings.profile).map(Some),
     }
@@ -542,3 +558,4 @@ key = "auto2"
         assert_eq!(settings(&path, id).unwrap().quick_programs, Some([2, 1]));
     }
 }
+
