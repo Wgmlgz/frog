@@ -31,6 +31,7 @@ import GateQuickControls from './devices/gate/GateQuickControls'
 import IntelparkSetup from './devices/gate/IntelparkSetup'
 import IntelparkAccount from './devices/gate/IntelparkAccount'
 import XiaomiAccounts from './accounts/XiaomiAccounts'
+import PcTvCard from './devices/tv/PcTvCard'
 import DeviceGrid from './devices/DeviceGrid'
 import KitchenCard from './devices/KitchenCard'
 import { gatesKey } from './devices/gate/intelpark'
@@ -135,7 +136,9 @@ export default function App() {
   const lamps = devices.data?.filter(isLamp) ?? []
   const gates = devices.data?.filter(device => device.type === 'gate') ?? []
   const kitchen = devices.data?.filter(device => device.type === 'polaris_kettle' || device.type === 'bosch_dishwasher') ?? []
-  const hasGroups = lamps.length > 0 || gates.length > 0 || kitchen.length > 0
+  const tv = devices.data?.find(device => device.type === 'tv')
+  const pc = devices.data?.find(device => device.type === 'frog' && device.can_wake)
+  const hasGroups = (tv && pc) || lamps.length > 0 || gates.length > 0 || kitchen.length > 0
   const reorderDevice = (deviceId: string, targetId: string) => {
     const order = devices.data
     if (!order || reorder.isPending || deviceOrderDraft) return
@@ -261,6 +264,7 @@ export default function App() {
           </div>}
           <div className="flex flex-wrap items-start gap-3 *:min-w-0 *:basis-full *:grow min-[33.75rem]:*:basis-[calc((100%-0.75rem)/2)] desktop:items-stretch desktop:gap-5 desktop:*:basis-96">
             {lamps.length > 0 && <GlobalLightControls lamps={lamps} />}
+            {tv && pc && <PcTvCard key={pc.id + tv.id} pc={pc} tv={tv} onOpen={setSelectedId} />}
             {gates.length > 0 && <GateQuickControls gates={gates} selectedId={mainGateId} onSelect={setMainGateId}
               onDetails={setSelectedId} />}
             {kitchen.length > 0 && <KitchenCard devices={kitchen} onOpen={setSelectedId} />}

@@ -3,6 +3,7 @@ export type Device = {
   name: string
   type: 'tv' | 'bedside_lamp' | 'color_bulb' | 'gate' | 'polaris_kettle' | 'bosch_dishwasher' | 'frog' | 'pixel'
   address: string
+  can_wake?: boolean
   quick_programs?: [number, number]
   quick_temperatures?: [number, number]
 }

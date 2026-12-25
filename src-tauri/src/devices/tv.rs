@@ -334,21 +334,36 @@ pub(crate) enum TvStatus {
     Idle,
 }
 
-pub(crate) async fn tv_status(app: AppHandle, device_id: String) -> Result<TvStatus, String> {
-    let config = config::tv(&app, &device_id)?;
+async fn webos_reachable(config: &TvConfig) -> Result<bool, String> {
     let ip = config.tv_ip.parse::<IpAddr>().map_err(|e| e.to_string())?;
     if ip.is_unspecified() {
-        return Ok(TvStatus::Offline);
+        return Ok(false);
     }
-    let mut reachable = false;
     for port in [3001, 3000] {
         let connection = tokio::net::TcpStream::connect((ip, port));
         if matches!(tokio::time::timeout(Duration::from_secs(1), connection).await, Ok(Ok(_))) {
-            reachable = true;
-            break;
+            return Ok(true);
         }
     }
-    if !reachable {
+    Ok(false)
+}
+
+// Decide before sending POWER. A disconnect may mean the TV just turned off.
+async fn wake_if_offline(config: &TvConfig, button: &str) -> Result<bool, String> {
+    if button != "POWER_ON" && (button != "POWER" || webos_reachable(config).await?) {
+        return Ok(false);
+    }
+    super::power::mac_bytes(&config.tv_mac)
+        .map_err(|_| "Enter the TV's network MAC address in TV Settings to enable wake")?;
+    let broadcast = config.broadcast_ip.parse()
+        .map_err(|_| "Enter an IPv4 wake broadcast address in TV Settings")?;
+    super::power::wake(&config.tv_mac, broadcast)?;
+    Ok(true)
+}
+
+pub(crate) async fn tv_status(app: AppHandle, device_id: String) -> Result<TvStatus, String> {
+    let config = config::tv(&app, &device_id)?;
+    if !webos_reachable(&config).await? {
         return Ok(TvStatus::Offline);
     }
     if config.root_private_key.is_empty() {
@@ -488,20 +503,23 @@ pub(crate) async fn pair_ip(app: &AppHandle, ip: &str) -> Result<String, String>
         .ok_or_else(|| "TV did not provide a pairing key".into())
 }
 
-const BUTTONS: &[&str] = &["UP","DOWN","LEFT","RIGHT","ENTER","BACK","EXIT","HOME","MENU","POWER","INPUT_HUB",
+const BUTTONS: &[&str] = &["UP","DOWN","LEFT","RIGHT","ENTER","BACK","EXIT","HOME","MENU","POWER","POWER_ON","POWER_OFF","INPUT_HUB",
     "MUTE","VOLUMEUP","VOLUMEDOWN","CHANNELUP","CHANNELDOWN","PLAY","PAUSE","STOP",
     "REWIND","FASTFORWARD","INFO","GUIDE","RED","GREEN","YELLOW","BLUE",
     "0","1","2","3","4","5","6","7","8","9"];
 
 #[cfg(not(target_os = "android"))]
 #[tauri::command]
-pub(crate) async fn remote_button(app: AppHandle, state: State<'_, AppState>, device_id: String, button: String) -> Result<(), String> {
+pub(crate) async fn remote_button(app: AppHandle, state: State<'_, AppState>, device_id: String, button: String) -> Result<Option<&'static str>, String> {
     if !BUTTONS.contains(&button.as_str()) { return Err("Unsupported remote button".into()); }
+    let config = config::tv(&app, &device_id)?;
+    if wake_if_offline(&config, &button).await? {
+        return Ok(Some("wake_sent"));
+    }
     let remote = state.remote.clone();
     let mut guard = remote.lock().await;
     if guard.is_none() { *guard = Some(start_remote(&app).await?); }
     let process = guard.as_mut().ok_or("Remote process unavailable")?;
-    let config = config::tv(&app, &device_id)?;
     let request = json!({"id":1,"action":"button","button":button,"tv_ip":config.tv_ip,
         "client_key":config.webos_client_key});
     process.child.write(format!("{}\n", request).as_bytes()).map_err(|e| e.to_string())?;
@@ -519,14 +537,17 @@ pub(crate) async fn remote_button(app: AppHandle, state: State<'_, AppState>, de
             })?;
         }
     }
-    Ok(())
+    Ok(None)
 }
 
 #[cfg(target_os = "android")]
 #[tauri::command]
-pub(crate) async fn remote_button(app: AppHandle, device_id: String, button: String) -> Result<(), String> {
+pub(crate) async fn remote_button(app: AppHandle, device_id: String, button: String) -> Result<Option<&'static str>, String> {
     if !BUTTONS.contains(&button.as_str()) { return Err("Unsupported remote button".into()); }
     let config = config::tv(&app, &device_id)?;
+    if wake_if_offline(&config, &button).await? {
+        return Ok(Some("wake_sent"));
+    }
     let request = json!({"id":1,"action":"button","button":button,"tv_ip":config.tv_ip,
         "client_key":config.webos_client_key});
     let response = tauri::async_runtime::spawn_blocking({
@@ -544,6 +565,24 @@ pub(crate) async fn remote_button(app: AppHandle, device_id: String, button: Str
             })?;
         }
     }
-    Ok(())
+    Ok(None)
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn only_offline_power_uses_wake_settings() {
+        let mut config = TvConfig::default();
+        assert!(!wake_if_offline(&config, "HOME").await.unwrap());
+        assert!(wake_if_offline(&config, "POWER").await.unwrap_err().contains("MAC"));
+        assert!(!wake_if_offline(&config, "POWER_OFF").await.unwrap());
+        config.tv_mac = "02-11-22-33-44-55".into();
+        config.broadcast_ip = "::1".into();
+        assert!(wake_if_offline(&config, "POWER").await.unwrap_err().contains("IPv4"));
+        config.broadcast_ip = "127.0.0.1".into();
+        assert!(wake_if_offline(&config, "POWER").await.unwrap());
+        assert!(wake_if_offline(&config, "POWER_ON").await.unwrap());
+    }
+}

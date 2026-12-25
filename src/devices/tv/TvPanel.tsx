@@ -1,3 +1,4 @@
+import TvAudioButtons from './TvAudioButtons'
 import RemoveDeviceButton from '../RemoveDeviceButton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Slider } from '@/components/ui/slider'
@@ -9,14 +10,14 @@ import { Textarea } from '@/components/ui/textarea'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { invoke } from '@/lib/frog-api'
 import {
-  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bluetooth, CircleHelp,
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CircleHelp,
   Home, Info, ListVideo, Minus, Plus, Power, Settings2,
-  Volume2, VolumeX,
+  VolumeX,
 } from 'lucide-react'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
-type TvConfig = {
+export type TvConfig = {
   name: string
   tv_ip: string
   tv_mac: string
@@ -26,8 +27,7 @@ type TvConfig = {
   has_webos_client_key: boolean
 }
 type ConfigField = 'name' | 'tv_ip' | 'tv_mac' | 'broadcast_ip' | 'preferred_bluetooth_address'
-type AudioState = { volume: number; sound_output: string }
-type Device = { name: string; address: string; state: boolean }
+export type AudioState = { volume: number; sound_output: string }
 type Tab = 'audio' | 'remote' | 'settings'
 
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
@@ -93,10 +93,6 @@ export default function TvPanel({ deviceId, onUpdated, onRemove, isRemoving }: {
     enabled: config.data?.has_root_private_key === true && tab === 'audio',
     refetchInterval: tab === 'audio' ? 10000 : false,
   })
-  const devices = useQuery({
-    queryKey: ['tv-devices', deviceId], queryFn: () => invoke<Device[]>('get_paired_devices', { deviceId }),
-    enabled: config.data?.has_root_private_key === true && tab === 'audio', refetchInterval: tab === 'audio' ? 15000 : false,
-  })
   const action = useMutation({
     mutationFn: ({ command, args }: { command: string; args?: Record<string, unknown> }) =>
       invoke<AudioState>(command, { deviceId, ...args }),
@@ -104,16 +100,16 @@ export default function TvPanel({ deviceId, onUpdated, onRemove, isRemoving }: {
     onError: error => toast.error(message(error)),
   })
   const remote = useMutation({
-    mutationFn: (button: string) => invoke<void>('remote_button', { deviceId, button }),
+    mutationFn: (button: string) => invoke<'wake_sent' | null>('remote_button', { deviceId, button }),
+    onSuccess: result => {
+      if (result === 'wake_sent') toast.success('Wake packet sent to TV')
+    },
     onError: error => toast.error(message(error)),
   })
   const run = (command: string, args?: Record<string, unknown>) => action.mutate({ command, args })
   const send = (button: string) => remote.mutate(button)
   const pressOk = () => send('ENTER')
   const volume = draft ?? state.data?.volume ?? 0
-  const connectedHeadphones = devices.data?.find(device =>
-    device.address.toLowerCase() === config.data?.preferred_bluetooth_address.toLowerCase())
-
   return (
     <Tabs value={tab} onValueChange={value => setTab(value as Tab)} className="gap-3">
       <TabsList aria-label="TV sections" className="grid h-11 w-full grid-cols-3">
@@ -140,21 +136,9 @@ export default function TvPanel({ deviceId, onUpdated, onRemove, isRemoving }: {
             </div>
           </Card>
           <Card className="gap-0 p-4">
-            <div className="grid grid-cols-3 gap-2">
-              <Button variant={state.data?.sound_output === 'tv_speaker' ? 'secondary' : 'outline'} aria-pressed={state.data?.sound_output === 'tv_speaker'} className="min-h-14 min-w-0 gap-1 text-xs has-[>svg]:px-2"
-                disabled={action.isPending} onClick={() => run('set_output', { output: 'tv_speaker' })}>
-                <Volume2 size={18} /><span className="whitespace-normal">TV speakers</span>
-              </Button>
-              <Button variant={state.data?.sound_output === 'bt_soundbar' ? 'secondary' : 'outline'} aria-pressed={state.data?.sound_output === 'bt_soundbar'} className="min-h-14 min-w-0 gap-1 text-xs has-[>svg]:px-2"
-                disabled={action.isPending} onClick={() => run('connect_headphones')}>
-                <Bluetooth size={18} /><span className="truncate">{connectedHeadphones?.name ?? 'Bluetooth headphones'}</span>
-              </Button>
-              <Button variant="outline" className="min-h-14 min-w-0 px-2 text-xs" onClick={pressOk}>OK</Button>
-            </div>
-            <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
-              <span className={`size-1.5 rounded-full ${connectedHeadphones?.state ? 'bg-foreground' : 'bg-muted-foreground'}`} />
-              {connectedHeadphones ? connectedHeadphones.state ? 'Headphones connected' : 'Headphones paired, ready to connect' : 'Checking paired headphones…'}
-            </div>
+            <TvAudioButtons deviceId={deviceId} address={config.data.preferred_bluetooth_address}
+              output={state.data?.sound_output} enabled={tab === 'audio'} busy={action.isPending || remote.isPending}
+              run={run} pressOk={pressOk} showStatus />
           </Card>
         </div>}
 
@@ -163,7 +147,7 @@ export default function TvPanel({ deviceId, onUpdated, onRemove, isRemoving }: {
       <TabsContent value="remote">
         <Card className="gap-0 p-4 @2xl:grid @2xl:grid-cols-[minmax(12rem,1fr)_minmax(0,1.25fr)] @2xl:gap-x-6 @2xl:p-5">
           <div className="mb-3 flex items-start justify-end @2xl:col-span-full">
-            <Button variant="outline" className="p-2 text-destructive" title="Power" aria-label="Power" onClick={() => send('POWER')}><Power size={18} /></Button>
+            <Button variant="outline" className="p-2 text-destructive" title="Power on or off" aria-label="Power" disabled={remote.isPending && remote.variables === 'POWER'} onClick={() => send('POWER')}><Power size={18} /></Button>
           </div>
           <div className="mb-3 grid grid-cols-3 gap-1.5">
             <RemoteButton label="Home" icon={<Home size={18} />} onClick={() => send('HOME')} />

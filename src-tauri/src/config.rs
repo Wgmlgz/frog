@@ -138,6 +138,8 @@ pub(crate) struct DeviceSummary {
     device_type: &'static str,
     address: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    can_wake: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     quick_temperatures: Option<[u8; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     quick_programs: Option<[u32; 2]>,
@@ -159,6 +161,10 @@ impl From<&DeviceEntry> for DeviceSummary {
             name: device.name.clone(),
             device_type: device.settings.kind(),
             address,
+            can_wake: match &device.settings {
+                DeviceSettings::Frog(settings) => Some(settings.can_wake()),
+                _ => None,
+            },
             quick_programs: match &device.settings {
                 DeviceSettings::BoschDishwasher(settings) => settings.quick_programs,
                 _ => None,

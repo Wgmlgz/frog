@@ -9,7 +9,7 @@ from bscpylgtv import WebOsClient
 
 
 BUTTONS = {
-    "UP", "DOWN", "LEFT", "RIGHT", "ENTER", "BACK", "EXIT", "HOME", "MENU", "POWER", "INPUT_HUB",
+    "UP", "DOWN", "LEFT", "RIGHT", "ENTER", "BACK", "EXIT", "HOME", "MENU", "POWER", "POWER_OFF", "INPUT_HUB",
     "MUTE", "VOLUMEUP", "VOLUMEDOWN", "CHANNELUP", "CHANNELDOWN",
     "PLAY", "PAUSE", "STOP", "REWIND", "FASTFORWARD", "INFO", "GUIDE",
     "RED", "GREEN", "YELLOW", "BLUE", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
@@ -55,7 +55,7 @@ class RemoteBridge:
                     raise ValueError("Unsupported remote button")
                 ip = request["tv_ip"]
                 client_key = request.get("client_key") or None
-                if self.client is None or self.identity != ip:
+                if self.client is None or self.identity != ip or not self.client.is_connected():
                     await self.close()
                     self.client = await WebOsClient.create(
                         ip, storage=MemoryStorage(client_key), states=[], ping_interval=None,
@@ -69,7 +69,12 @@ class RemoteBridge:
                         raise
                     self.identity = ip
                 try:
-                    result = await self.client.button(button) if action == "button" else "paired"
+                    if action == "pair":
+                        result = "paired"
+                    elif button == "POWER_OFF":
+                        result = await self.client.power_off()
+                    else:
+                        result = await self.client.button(button)
                 except Exception:
                     await self.close()
                     raise
