@@ -155,7 +155,7 @@ export default function BoschDishwasher({ device, onUpdated, onRemove, isRemovin
   const estimated = fields?.remaining_program_time_is_estimated === true
   const secondsLeft = typeof fields?.remaining_program_time === 'number' ? fields.remaining_program_time : undefined
   const finishAt = secondsLeft !== undefined && running
-    ? new Date(Date.now() + secondsLeft * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : undefined
+    ? new Date(status.dataUpdatedAt + secondsLeft * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : undefined
   const presets = quickPrograms(data?.programs ?? [], device.quick_programs)
   const program = data?.programs.find(program => String(program.uid) === programId)
   const StatusIcon = failed ? AlertCircle : doorOpen ? DoorOpen : paused ? Pause
