@@ -32,16 +32,16 @@ jobs:
             extension: dmg
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           submodules: recursive
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
           cache: npm
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
@@ -133,14 +133,14 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$mount_dir/Frog.app"
           /usr/libexec/PlistBuddy -c 'Print :NSLocalNetworkUsageDescription' "$mount_dir/Frog.app/Contents/Info.plist"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: inputs.version == ''
         with:
           name: frog-${{ matrix.name }}
           path: src-tauri/target/release/bundle/**
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: inputs.version != ''
         with:
           name: release-${{ matrix.name }}
