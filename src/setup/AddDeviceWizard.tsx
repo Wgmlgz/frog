@@ -11,6 +11,7 @@ import { BoschSettings } from '../devices/bosch/BoschDishwasher'
 import FrogSettings from '../devices/frog/FrogSettings'
 import PixelSetup from '../devices/pixel/PixelSetup'
 import GateIcon from '../devices/gate/GateIcon'
+import { RobotVacuumSetup } from '../devices/robot-vacuum/RobotVacuumPanel'
 import { useState } from 'react'
 import { toast } from 'sonner'
 
@@ -27,6 +28,7 @@ export default function AddDeviceWizard({ onDone, onCancel, onAddGate }: { onDon
   const [addingPixel, setAddingPixel] = useState(false)
   const [addingBosch, setAddingBosch] = useState(false)
   const [addingFrog, setAddingFrog] = useState(false)
+  const [addingRobot, setAddingRobot] = useState(false)
   const [selected, setSelected] = useState<Candidate | null>(null)
   const [name, setName] = useState('')
   const [manualIp, setManualIp] = useState('')
@@ -89,6 +91,7 @@ export default function AddDeviceWizard({ onDone, onCancel, onAddGate }: { onDon
   if (addingBosch) return <BoschSettings onSaved={onDone} onCancel={() => setAddingBosch(false)} />
   if (addingPixel) return <PixelSetup onSaved={onDone} onCancel={() => setAddingPixel(false)} />
   if (addingFrog) return <FrogSettings onSaved={onDone} onCancel={() => setAddingFrog(false)} />
+  if (addingRobot) return <RobotVacuumSetup onSaved={onDone} onCancel={() => setAddingRobot(false)} />
 
   return <div className="space-y-4">
     {!selected ? <>
@@ -101,6 +104,7 @@ export default function AddDeviceWizard({ onDone, onCancel, onAddGate }: { onDon
       <Button variant="outline" className="h-auto bg-card flex w-full items-center justify-start gap-3 p-5 text-left font-semibold" onClick={() => setAddingPixel(true)}>
         <Smartphone size={21} />Pixel Call Server<ChevronRight size={18} className="ml-auto" />
       </Button>
+      <Button variant="outline" className="h-auto bg-card flex w-full items-center justify-start gap-3 p-5 text-left font-semibold" onClick={() => setAddingRobot(true)}><WashingMachine size={21} />Mi Robot Vacuum / Mop<ChevronRight size={18} className="ml-auto" /></Button>
       <Button variant="outline" className="h-auto bg-card flex w-full items-center justify-start gap-3 p-5 text-left font-semibold" onClick={() => setAddingBosch(true)}>
         <WashingMachine size={21} />Bosch dishwasher<ChevronRight size={18} className="ml-auto" />
       </Button>

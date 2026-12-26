@@ -1,7 +1,7 @@
 import { DndContext, DragOverlay, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors } from '@dnd-kit/core'
 import { SortableContext, rectSortingStrategy, sortableKeyboardCoordinates, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { Coffee, GripVertical, WashingMachine, Lightbulb, Monitor, Plus, Smartphone, Tv2 } from 'lucide-react'
+import { Coffee, GripVertical, WashingMachine, Lightbulb, Monitor, Bot, Plus, Smartphone, Tv2 } from 'lucide-react'
 import GateIcon from './gate/GateIcon'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -20,7 +20,7 @@ const statusAppearance = {
 } satisfies Record<DeviceStatus, { label: string; className: string }>
 
 function DeviceCardContent({ device, status }: { device: Device; status: DeviceStatus }) {
-  const Icon = device.type === 'tv' ? Tv2 : device.type === 'frog' ? Monitor : device.type === 'pixel' ? Smartphone : device.type === 'gate' ? GateIcon : device.type === 'polaris_kettle' ? Coffee : device.type === 'bosch_dishwasher' ? WashingMachine : Lightbulb
+  const Icon = device.type === 'tv' ? Tv2 : device.type === 'frog' ? Monitor : device.type === 'pixel' ? Smartphone : device.type === 'gate' ? GateIcon : device.type === 'polaris_kettle' ? Coffee : device.type === 'bosch_dishwasher' ? WashingMachine : device.type === 'robot_vacuum' ? Bot : Lightbulb
   const appearance = statusAppearance[status]
   return <>
       <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${appearance.className}`}

@@ -14,11 +14,6 @@ import com.google.android.gms.wearable.MessageEvent
 import com.google.android.gms.wearable.Wearable
 import com.google.android.gms.wearable.WearableListenerService
 import org.json.JSONObject
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.net.Socket
 import java.util.concurrent.TimeUnit
 
 /** The phone owns all network access and credentials; the watch only sends commands. */
@@ -63,8 +58,7 @@ class FrogWearWorker(context: Context, params: WorkerParameters) : Worker(contex
                 "status" -> {
                     response.put("lights", checked(LampWidgetNative.run(path, false)).optString("state"))
                     if (tvId.isNotEmpty()) {
-                        val config = checked(LampWidgetNative.tvConfig(path, tvId))
-                        val on = tvIsOn(config.getString("ip"))
+                        val on = checked(LampWidgetNative.tvPower(path, tvId, false)).getString("state") == "on"
                         response.put("power", if (on) "on" else "off")
                         if (on) try {
                             val audio = checked(LampWidgetNative.tvAudio(path, tvId, "refresh"))
@@ -83,18 +77,7 @@ class FrogWearWorker(context: Context, params: WorkerParameters) : Worker(contex
                 }
                 "power" -> {
                     require(tvId.isNotEmpty()) { "Add a TV in Frog on your phone" }
-                    val config = checked(LampWidgetNative.tvConfig(path, tvId))
-                    if (tvIsOn(config.getString("ip"))) {
-                        val command = JSONObject().put("id", 1).put("action", "button")
-                            .put("button", "POWER").put("tv_ip", config.getString("ip"))
-                            .put("client_key", config.getString("clientKey"))
-                        val result = JSONObject(TvPythonBridge.request(applicationContext, command.toString()))
-                        require(result.optBoolean("ok")) { result.optString("error", "TV power failed") }
-                        response.put("power", "off")
-                    } else {
-                        wake(config)
-                        response.put("power", "starting")
-                    }
+                    response.put("power", checked(LampWidgetNative.tvPower(path, tvId, true)).getString("state"))
                 }
                 "speaker", "headphones", "up", "down" -> {
                     require(tvId.isNotEmpty()) { "Add a TV in Frog on your phone" }
@@ -133,20 +116,5 @@ class FrogWearWorker(context: Context, params: WorkerParameters) : Worker(contex
 
     private fun checked(value: String): JSONObject = JSONObject(value).also {
         it.optString("error").takeIf(String::isNotEmpty)?.let { message -> throw IllegalStateException(message) }
-    }
-
-    private fun tvIsOn(ip: String) = try {
-        Socket().use { it.connect(InetSocketAddress(ip, 3000), 1200); true }
-    } catch (_: Exception) { false }
-
-    private fun wake(config: JSONObject) {
-        val mac = config.getString("mac").replace("-", "").replace(":", "")
-        require(mac.length == 12) { "Invalid TV MAC address" }
-        val bytes = ByteArray(6) { mac.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
-        val packet = ByteArray(102) { if (it < 6) 0xff.toByte() else bytes[(it - 6) % 6] }
-        DatagramSocket().use {
-            it.broadcast = true
-            it.send(DatagramPacket(packet, packet.size, InetAddress.getByName(config.getString("broadcast")), 9))
-        }
     }
 }

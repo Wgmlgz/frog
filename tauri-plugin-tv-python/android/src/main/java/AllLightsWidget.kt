@@ -22,7 +22,7 @@ object LampWidgetNative {
     init { System.loadLibrary("frog_lib") }
     external fun run(configPath: String, toggle: Boolean): String
     external fun devices(configPath: String): String
-    external fun tvConfig(configPath: String, deviceId: String): String
+    external fun tvPower(configPath: String, deviceId: String, toggle: Boolean): String
     external fun tvAudio(configPath: String, deviceId: String, action: String): String
     external fun lamp(configPath: String, deviceId: String, toggle: Boolean): String
 }

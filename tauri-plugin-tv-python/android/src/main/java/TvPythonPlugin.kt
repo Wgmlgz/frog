@@ -13,30 +13,11 @@ import android.provider.Settings
 import android.webkit.WebView
 import androidx.core.content.FileProvider
 import app.tauri.annotation.Command
-import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
-import com.chaquo.python.Python
-import com.chaquo.python.android.AndroidPlatform
 import java.io.File
-import java.util.concurrent.Executors
-
-@InvokeArg
-class RequestArgs {
-    lateinit var json: String
-}
-
-object TvPythonBridge {
-    @Synchronized
-    fun request(context: Context, json: String): String {
-        if (!Python.isStarted()) Python.start(AndroidPlatform(context.applicationContext))
-        val bridge = Python.getInstance().getModule("remote_bridge").get("mobile_bridge")
-            ?: throw IllegalStateException("Python remote bridge is unavailable")
-        return bridge.callAttr("request_json", json).toString()
-    }
-}
 
 // API 37 permission name kept as a string so we can compile against the stable API 36 SDK.
 private const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
@@ -57,7 +38,6 @@ class TvPythonPlugin(private val activity: Activity) : Plugin(activity) {
         }
     }
 
-    private val worker = Executors.newSingleThreadExecutor()
     private val multicastLock by lazy {
         val wifi = activity.applicationContext.getSystemService(WifiManager::class.java)
         wifi.createMulticastLock("frog-discovery")
@@ -149,21 +129,6 @@ class TvPythonPlugin(private val activity: Activity) : Plugin(activity) {
             invoke.resolve(result)
         } catch (error: Exception) {
             invoke.reject(error.message ?: "Clipboard read failed")
-        }
-    }
-
-    @Command
-    fun request(invoke: Invoke) {
-        val args = invoke.parseArgs(RequestArgs::class.java)
-        worker.execute {
-            try {
-                val response = TvPythonBridge.request(activity.applicationContext, args.json)
-                val result = JSObject()
-                result.put("json", response)
-                invoke.resolve(result)
-            } catch (error: Exception) {
-                invoke.reject(error.message ?: "TV Python bridge failed")
-            }
         }
     }
 }

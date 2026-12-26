@@ -11,7 +11,7 @@ mod updates;
 #[cfg(target_os = "android")]
 mod widget;
 
-use devices::{gate, gate_media, polaris_kettle, tv};
+use devices::{gate, gate_media, polaris_kettle};
 use tauri::Manager;
 
 #[tauri::command]
@@ -53,12 +53,8 @@ pub fn run() {
                 responder.respond(gate_media::serve(media.inner(), request).await);
             });
         });
-    #[cfg(not(target_os = "android"))]
-    let builder = builder
-        .plugin(tauri_plugin_shell::init())
-        .manage(tv::AppState::default());
     #[cfg(target_os = "android")]
-    let builder = builder.plugin(tauri_plugin_tv_python::init()).manage(tv::AppState::default());
+    let builder = builder.plugin(tauri_plugin_tv_python::init());
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     let builder = builder.plugin(autostart_plugin());
     let builder = builder.manage(setup::SetupState::default());

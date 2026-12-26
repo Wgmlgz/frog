@@ -17,7 +17,7 @@ use uuid::Uuid;
 #[derive(Default)]
 pub(crate) struct SetupState {
     cloud: Arc<Mutex<Option<CloudSession>>>,
-    paired_tvs: Arc<Mutex<HashMap<String, String>>>,
+    paired_tvs: Arc<Mutex<HashMap<String, crate::devices::tv::Pairing>>>,
 }
 
 fn validate_name(name: &str) -> Result<String, String> {
@@ -248,12 +248,12 @@ pub(crate) async fn check_xiaomi_account(app: AppHandle, user_id: String) -> Res
 
 #[tauri::command]
 pub(crate) async fn pair_new_tv(
-    app: AppHandle,
+    _app: AppHandle,
     state: State<'_, SetupState>,
     ip: String,
 ) -> Result<(), String> {
     validate_ip(&ip)?;
-    let key = crate::devices::tv::pair_ip(&app, &ip).await?;
+    let key = crate::devices::tv::pair_ip(&ip).await?;
     state
         .paired_tvs
         .lock()
@@ -281,7 +281,8 @@ pub(crate) fn finish_new_tv(
         .ok_or("Pair this TV before adding it")?;
     let mut tv = TvConfig::default();
     tv.tv_ip = ip.clone();
-    tv.webos_client_key = pairing_key;
+    tv.webos_client_key = pairing_key.key;
+    tv.webos_pin = pairing_key.pin;
     tv.root_private_key = root_private_key.replace("\r\n", "\n");
     let summary = config::update(&app, |store| {
         if store.devices.iter().any(|device| matches!(&device.settings, DeviceSettings::Tv(existing) if existing.tv_ip == ip)) {

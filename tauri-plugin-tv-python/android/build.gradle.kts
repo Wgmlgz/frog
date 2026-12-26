@@ -3,7 +3,6 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     id("com.android.library")
     id("org.jetbrains.kotlin.android")
-    id("com.chaquo.python") version "17.1.0"
 }
 
 android {
@@ -49,16 +48,6 @@ val buildPixelHelper = tasks.register<BuildPixelHelper>("buildPixelHelper") {
 androidComponents.onVariants { variant ->
     variant.sources.java?.addStaticSourceDirectory(pixelBridge.dir("screening/src").asFile.absolutePath)
     variant.sources.assets?.addGeneratedSourceDirectory(buildPixelHelper, BuildPixelHelper::assets)
-}
-
-chaquopy {
-    defaultConfig {
-        version = "3.12"
-        System.getenv("FROG_BUILD_PYTHON")?.takeIf { it.isNotBlank() }?.let { buildPython(it) }
-        pip {
-            install("websockets==17.0")
-        }
-    }
 }
 
 kotlin {

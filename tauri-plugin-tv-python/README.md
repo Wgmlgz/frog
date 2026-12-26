@@ -1,5 +1,5 @@
-# Frog Android TV Python bridge
+# Frog Android integration
 
-This local Tauri plugin runs `tv/remote_bridge.py` inside the Android app through Chaquopy. The Rust side passes JSON requests to a Kotlin worker, which keeps one Python event loop and one webOS connection alive across remote button presses.
+The plugin exposes Android platform services, widgets and Wear OS controls. Its original package and component names remain stable so installed widgets survive upgrades. The TV controls call Rust through JNI and require no embedded Python runtime.
 
-Run `npm run android:prepare` from the repository root before an Android build. That command copies the shared bridge and vendored `bscpylgtv` source into the plugin's ignored `android/src/main/python/` directory. The Android build scripts refresh this copy automatically.
+Run `npm run android:prepare` from the repository root before the first Android build.

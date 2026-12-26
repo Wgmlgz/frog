@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { parseEnv } from 'node:util'
 
@@ -48,26 +48,6 @@ for (const density of ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']) {
     cpSync(path.join(sourceDir, name), path.join(targetDir, name))
   }
 }
-const pythonSources = path.join(root, 'tauri-plugin-tv-python/android/src/main/python')
-if (!pythonSources.startsWith(root + path.sep)) throw new Error('Python stage must stay inside the workspace')
-rmSync(pythonSources, { recursive: true, force: true })
-mkdirSync(pythonSources, { recursive: true })
-cpSync(path.join(root, 'tv/remote_bridge.py'), path.join(pythonSources, 'remote_bridge.py'))
-cpSync(path.join(root, 'tv/vendor/bscpylgtv/bscpylgtv'), path.join(pythonSources, 'bscpylgtv'), {
-  recursive: true,
-  force: true,
-  filter: source => path.basename(source) !== '__pycache__' && !source.endsWith('.pyc'),
-})
-// The Android bridge always passes MemoryStorage, so bscpylgtv never opens SQLite.
-// Defer this optional import in the staged copy: Chaquopy cannot install sqlitedict's source-only distribution.
-const storageModule = path.join(pythonSources, 'bscpylgtv/storage_sqlitedict.py')
-const storage = readFileSync(storageModule, 'utf8')
-const eagerImport = /from sqlitedict import SqliteDict\r?\n/
-if (!eagerImport.test(storage)) throw new Error('bscpylgtv storage import changed')
-writeFileSync(storageModule, storage.replace(eagerImport, '').replace(
-  '        self.db = SqliteDict(self.db_path, self.table)',
-  '        from sqlitedict import SqliteDict\n        self.db = SqliteDict(self.db_path, self.table)',
-))
 let source = readFileSync(settings, 'utf8')
 if (!source.includes('pluginManagement {')) {
   source = `pluginManagement {

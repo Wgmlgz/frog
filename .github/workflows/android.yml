@@ -26,8 +26,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-        with:
-          submodules: recursive
 
       - uses: actions/setup-node@v6
         with:
@@ -38,10 +36,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
 
       - uses: android-actions/setup-android@v4
         with:

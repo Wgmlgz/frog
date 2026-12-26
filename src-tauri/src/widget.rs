@@ -33,7 +33,7 @@ fn run(config_path: &str, toggle: bool) -> Result<&'static str, String> {
             | DeviceSettings::Gate(_)
             | DeviceSettings::BoschDishwasher(_) | DeviceSettings::PolarisKettle(_)
             | DeviceSettings::Frog(_)
-            | DeviceSettings::Pixel(_) => None,
+            | DeviceSettings::RobotVacuum(_) | DeviceSettings::Pixel(_) => None,
         })
         .collect();
     if lamps.is_empty() {
@@ -206,7 +206,7 @@ pub extern "system" fn Java_com_wgmlgz_frog_tvpython_LampWidgetNative_devices(
                 DeviceSettings::Gate(_)
                 | DeviceSettings::BoschDishwasher(_) | DeviceSettings::PolarisKettle(_)
                 | DeviceSettings::Frog(_)
-                | DeviceSettings::Pixel(_) => return None,
+                | DeviceSettings::RobotVacuum(_) | DeviceSettings::Pixel(_) => return None,
             };
             Some(json!({"id":device.id,"name":device.name,"type":kind}))
         }).collect::<Vec<_>>() }))
@@ -216,21 +216,29 @@ pub extern "system" fn Java_com_wgmlgz_frog_tvpython_LampWidgetNative_devices(
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_wgmlgz_frog_tvpython_LampWidgetNative_tvConfig(
+pub extern "system" fn Java_com_wgmlgz_frog_tvpython_LampWidgetNative_tvPower(
     mut env: JNIEnv,
     _receiver: JObject,
     config_path: JString,
     device_id: JString,
+    toggle: jboolean,
 ) -> jstring {
     let result = catch_unwind(AssertUnwindSafe(|| -> Result<Value, String> {
         let path = jstring(&mut env, config_path)?;
         let id = jstring(&mut env, device_id)?;
         let store = store(&path)?;
         let config = tv_config(&store, &id)?;
-        Ok(json!({"ip":config.tv_ip,"mac":config.tv_mac,
-            "broadcast":config.broadcast_ip,"clientKey":config.webos_client_key}))
+        let state = if toggle == 0 {
+            if tauri::async_runtime::block_on(tv::webos_reachable(config))? { "on" } else { "off" }
+        } else if tauri::async_runtime::block_on(tv::wake_if_offline(config, "POWER"))? {
+            "starting"
+        } else {
+            tv::press_remote(config, &id, Path::new(&path), "POWER_OFF")?;
+            "off"
+        };
+        Ok(json!({"state":state}))
     }))
-    .unwrap_or_else(|_| Err("Could not read TV widget settings".into()));
+    .unwrap_or_else(|_| Err("TV power widget failed".into()));
     response(&mut env, result)
 }
 

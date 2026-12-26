@@ -22,11 +22,6 @@ import androidx.work.Worker
 import androidx.work.WorkerParameters
 import org.json.JSONObject
 import java.io.File
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.net.Socket
 import java.util.concurrent.TimeUnit
 
 class LampToggleWidgetProvider : ConfiguredWidgetProvider()
@@ -401,27 +396,22 @@ class ExtraWidgetWorker(context: Context, params: WorkerParameters) : Worker(con
                     else if (!WidgetUi.isPending(context, id)) WidgetUi.setState(context, id, result.getString("state"))
                 }
                 "power", "quick" -> {
-                    val config = JSONObject(LampWidgetNative.tvConfig(path, device))
-                    config.optString("error").takeIf(String::isNotEmpty)?.let { throw IllegalStateException(it) }
-                    val ip = config.getString("ip")
-                    val wasOn = tvIsOn(ip)
                     if (kind == "quick" && (action == "speaker" || action == "headphones")) {
                         val audio = readQuickAudio(path, device, action)
                         WidgetUi.finishAction(context, id, state = "on", volume = audio.first, output = audio.second)
                     } else if (action == "toggle") {
-                        if (wasOn) {
-                            tvPowerOff(context, config)
-                            WidgetUi.finishAction(context, id, state = "off",
-                                volume = if (kind == "quick") -1 else null,
-                                output = if (kind == "quick") "" else null)
-                        } else {
-                            wakeTv(config)
-                            WidgetUi.finishAction(context, id, state = "starting")
-                        }
+                        val result = JSONObject(LampWidgetNative.tvPower(path, device, true))
+                        result.optString("error").takeIf(String::isNotEmpty)?.let { throw IllegalStateException(it) }
+                        WidgetUi.finishAction(context, id, state = result.getString("state"),
+                            volume = if (kind == "quick") -1 else null,
+                            output = if (kind == "quick") "" else null)
                         WidgetUi.enqueue(context, id, "refresh", 15)
                     } else {
                         if (!WidgetUi.isPending(context, id)) {
-                            WidgetUi.setState(context, id, if (wasOn) "on" else "off")
+                            val result = JSONObject(LampWidgetNative.tvPower(path, device, false))
+                            result.optString("error").takeIf(String::isNotEmpty)?.let { throw IllegalStateException(it) }
+                            val wasOn = result.getString("state") == "on"
+                            WidgetUi.setState(context, id, result.getString("state"))
                             if (kind == "quick" && wasOn) {
                                 val audio = try { readQuickAudio(path, device, "refresh") }
                                 catch (error: Exception) {
@@ -465,27 +455,5 @@ class ExtraWidgetWorker(context: Context, params: WorkerParameters) : Worker(con
         val error = audio.optString("error")
         if (error.isNotEmpty()) throw IllegalStateException(error)
         return audio.getInt("volume") to audio.getString("output")
-    }
-
-    private fun tvIsOn(ip: String): Boolean = try {
-        Socket().use { socket -> socket.connect(InetSocketAddress(ip, 3000), 1200); true }
-    } catch (_: Exception) { false }
-
-    private fun wakeTv(config: JSONObject) {
-        val mac = config.getString("mac").replace("-", "").replace(":", "")
-        require(mac.length == 12) { "Invalid TV MAC address" }
-        val address = ByteArray(6) { mac.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
-        val packet = ByteArray(102) { index -> if (index < 6) 0xff.toByte() else address[(index - 6) % 6] }
-        DatagramSocket().use { socket ->
-            socket.broadcast = true
-            socket.send(DatagramPacket(packet, packet.size, InetAddress.getByName(config.getString("broadcast")), 9))
-        }
-    }
-
-    private fun tvPowerOff(context: Context, config: JSONObject) {
-        val request = JSONObject().put("id", 1).put("action", "button").put("button", "POWER")
-            .put("tv_ip", config.getString("ip")).put("client_key", config.getString("clientKey"))
-        val response = JSONObject(TvPythonBridge.request(context, request.toString()))
-        if (!response.optBoolean("ok")) throw IllegalStateException(response.optString("error", "TV power failed"))
     }
 }

@@ -33,17 +33,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
-        with:
-          submodules: recursive
 
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
           cache: npm
-
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
 
       - uses: dtolnay/rust-toolchain@stable
 
@@ -65,13 +59,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev
 
-      - name: Install frontend and Python dependencies
-        run: |
-          npm ci
-          python -m pip install pyinstaller -e tv/vendor/bscpylgtv
-
-      - name: Build bundled Python library bridge
-        run: npm run sidecar
+      - name: Install frontend dependencies
+        run: npm ci
 
       - name: Check frontend
         run: |

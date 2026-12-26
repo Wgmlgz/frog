@@ -7,3 +7,5 @@ pub(crate) mod polaris_kettle;
 pub(crate) mod frog;
 pub(crate) mod power;
 pub(crate) mod pixel;
+
+pub(crate) mod robot_vacuum;

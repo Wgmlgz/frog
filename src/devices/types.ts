@@ -1,7 +1,7 @@
 export type Device = {
   id: string
   name: string
-  type: 'tv' | 'bedside_lamp' | 'color_bulb' | 'gate' | 'polaris_kettle' | 'bosch_dishwasher' | 'frog' | 'pixel'
+  type: 'tv' | 'bedside_lamp' | 'color_bulb' | 'gate' | 'polaris_kettle' | 'bosch_dishwasher' | 'frog' | 'pixel' | 'robot_vacuum'
   address: string
   can_wake?: boolean
   quick_programs?: [number, number]

@@ -246,6 +246,7 @@ pub(crate) async fn discover_devices(app: AppHandle) -> Result<Vec<Candidate>, S
                 DeviceSettings::BedsideLamp(settings) | DeviceSettings::ColorBulb(settings) => {
                     Some(("xiaomi_miio", settings.ip.clone()))
                 }
+                DeviceSettings::RobotVacuum(settings) => Some(("xiaomi_miio", settings.ip.clone())),
                 DeviceSettings::Gate(_) | DeviceSettings::BoschDishwasher(_) | DeviceSettings::PolarisKettle(_) | DeviceSettings::Frog(_) | DeviceSettings::Pixel(_) => None,
             })
             .collect();

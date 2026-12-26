@@ -9,13 +9,9 @@ use std::{
 };
 use russh::{client, keys::{self, PublicKeyOrCertificate}, ChannelMsg};
 use tauri::{AppHandle, Manager};
-#[cfg(not(target_os = "android"))]
-use tauri::State;
 use crate::config::{self, DeviceSettings};
-#[cfg(not(target_os = "android"))]
-use tauri_plugin_shell::{process::{CommandChild, CommandEvent}, ShellExt};
-#[cfg(not(target_os = "android"))]
-use tokio::sync::{mpsc, Mutex};
+mod webos;
+pub(crate) use webos::Pairing;
 #[cfg(target_os = "android")]
 use tauri_plugin_tv_python::TvPythonExt;
 
@@ -31,6 +27,7 @@ pub(crate) struct TvConfig {
     #[serde(default)]
     pub root_private_key: String,
     pub webos_client_key: String,
+    pub webos_pin: String,
 }
 
 impl Default for TvConfig {
@@ -43,6 +40,7 @@ impl Default for TvConfig {
             root_key_path: String::new(),
             root_private_key: String::new(),
             webos_client_key: String::new(),
+            webos_pin: String::new(),
         }
     }
 }
@@ -87,18 +85,6 @@ pub(crate) struct ConfigInput {
 pub(crate) struct AudioState {
     volume: u8,
     sound_output: String,
-}
-
-#[cfg(not(target_os = "android"))]
-struct RemoteProcess {
-    child: CommandChild,
-    responses: mpsc::Receiver<String>,
-}
-
-#[derive(Default)]
-pub(crate) struct AppState {
-    #[cfg(not(target_os = "android"))]
-    remote: Arc<Mutex<Option<RemoteProcess>>>,
 }
 
 fn app_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -334,7 +320,7 @@ pub(crate) enum TvStatus {
     Idle,
 }
 
-async fn webos_reachable(config: &TvConfig) -> Result<bool, String> {
+pub(crate) async fn webos_reachable(config: &TvConfig) -> Result<bool, String> {
     let ip = config.tv_ip.parse::<IpAddr>().map_err(|e| e.to_string())?;
     if ip.is_unspecified() {
         return Ok(false);
@@ -349,7 +335,7 @@ async fn webos_reachable(config: &TvConfig) -> Result<bool, String> {
 }
 
 // Decide before sending POWER. A disconnect may mean the TV just turned off.
-async fn wake_if_offline(config: &TvConfig, button: &str) -> Result<bool, String> {
+pub(crate) async fn wake_if_offline(config: &TvConfig, button: &str) -> Result<bool, String> {
     if button != "POWER_ON" && (button != "POWER" || webos_reachable(config).await?) {
         return Ok(false);
     }
@@ -452,55 +438,10 @@ pub(crate) async fn connect_headphones(app: AppHandle, device_id: String) -> Res
     Ok(state)
 }
 
-#[cfg(not(target_os = "android"))]
-async fn start_remote(app: &AppHandle) -> Result<RemoteProcess, String> {
-    let (mut events, child) = app.shell().sidecar("tv-python")
-        .map_err(|e| e.to_string())?.spawn().map_err(|e| e.to_string())?;
-    let (tx, responses) = mpsc::channel(16);
-    tauri::async_runtime::spawn(async move {
-        let mut buffer = String::new();
-        while let Some(event) = events.recv().await {
-            if let CommandEvent::Stdout(bytes) = event {
-                buffer.push_str(&String::from_utf8_lossy(&bytes));
-                while let Some(end) = buffer.find('\n') {
-                    let line: String = buffer.drain(..=end).collect();
-                    if tx.send(line).await.is_err() { return; }
-                }
-            }
-        }
-    });
-    Ok(RemoteProcess { child, responses })
-}
-
-#[cfg(not(target_os = "android"))]
-pub(crate) async fn pair_ip(app: &AppHandle, ip: &str) -> Result<String, String> {
-    let mut remote = start_remote(app).await?;
-    let request = json!({"id":1,"action":"pair","tv_ip":ip,"client_key":""});
-    remote.child.write(format!("{}\n", request).as_bytes()).map_err(|e| e.to_string())?;
-    let line = tokio::time::timeout(Duration::from_secs(75), remote.responses.recv())
-        .await.map_err(|_| "TV pairing timed out".to_string())?.ok_or("TV pairing process ended")?;
-    let response: Value = serde_json::from_str(&line).map_err(|e| e.to_string())?;
-    if response["ok"] != true { return Err(response["error"].as_str().unwrap_or("TV pairing failed").into()); }
-    response["client_key"].as_str().filter(|key| !key.is_empty()).map(str::to_owned)
-        .ok_or_else(|| "TV did not provide a pairing key".into())
-}
-
-#[cfg(target_os = "android")]
-fn mobile_request(app: &AppHandle, request: Value) -> Result<Value, String> {
-    let response = app.tv_python().request(&request.to_string()).map_err(|e| e.to_string())?;
-    serde_json::from_str(&response).map_err(|e| format!("Invalid TV response: {e}"))
-}
-
-#[cfg(target_os = "android")]
-pub(crate) async fn pair_ip(app: &AppHandle, ip: &str) -> Result<String, String> {
-    let app = app.clone();
-    let ip = ip.to_owned();
-    let response = tauri::async_runtime::spawn_blocking(move ||
-        mobile_request(&app, json!({"id":1,"action":"pair","tv_ip":ip,"client_key":""})))
-        .await.map_err(|e| e.to_string())??;
-    if response["ok"] != true { return Err(response["error"].as_str().unwrap_or("TV pairing failed").into()); }
-    response["client_key"].as_str().filter(|key| !key.is_empty()).map(str::to_owned)
-        .ok_or_else(|| "TV did not provide a pairing key".into())
+pub(crate) async fn pair_ip(ip: &str) -> Result<Pairing, String> {
+    let ip = ip.parse::<IpAddr>().map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || webos::pair(ip).map_err(|e| format!("{e:#}")))
+        .await.map_err(|e| e.to_string())?
 }
 
 const BUTTONS: &[&str] = &["UP","DOWN","LEFT","RIGHT","ENTER","BACK","EXIT","HOME","MENU","POWER","POWER_ON","POWER_OFF","INPUT_HUB",
@@ -508,63 +449,30 @@ const BUTTONS: &[&str] = &["UP","DOWN","LEFT","RIGHT","ENTER","BACK","EXIT","HOM
     "REWIND","FASTFORWARD","INFO","GUIDE","RED","GREEN","YELLOW","BLUE",
     "0","1","2","3","4","5","6","7","8","9"];
 
-#[cfg(not(target_os = "android"))]
-#[tauri::command]
-pub(crate) async fn remote_button(app: AppHandle, state: State<'_, AppState>, device_id: String, button: String) -> Result<Option<&'static str>, String> {
-    if !BUTTONS.contains(&button.as_str()) { return Err("Unsupported remote button".into()); }
-    let config = config::tv(&app, &device_id)?;
-    if wake_if_offline(&config, &button).await? {
-        return Ok(Some("wake_sent"));
-    }
-    let remote = state.remote.clone();
-    let mut guard = remote.lock().await;
-    if guard.is_none() { *guard = Some(start_remote(&app).await?); }
-    let process = guard.as_mut().ok_or("Remote process unavailable")?;
-    let request = json!({"id":1,"action":"button","button":button,"tv_ip":config.tv_ip,
-        "client_key":config.webos_client_key});
-    process.child.write(format!("{}\n", request).as_bytes()).map_err(|e| e.to_string())?;
-    let line = tokio::time::timeout(Duration::from_secs(20), process.responses.recv())
-        .await.map_err(|_| "Remote request timed out".to_string())?.ok_or("Remote process ended")?;
-    let response: Value = serde_json::from_str(&line).map_err(|e| e.to_string())?;
-    if response["ok"] != true { return Err(response["error"].as_str().unwrap_or("Remote command failed").into()); }
-    if let Some(key) = response["client_key"].as_str() {
-        if key != config.webos_client_key {
-            config::update(&app, |store| {
-                let device = store.device_mut(&device_id)?;
-                let DeviceSettings::Tv(settings) = &mut device.settings else { return Err("Selected device is not a TV".into()) };
-                settings.webos_client_key = key.to_owned();
-                Ok(())
-            })?;
-        }
-    }
-    Ok(None)
+pub(crate) fn press_remote(config: &TvConfig, device_id: &str, path: &Path, button: &str) -> Result<(), String> {
+    webos::press(config, button, |pairing| {
+        config::update_file(path, |store| {
+            let device = store.device_mut(device_id)?;
+            let DeviceSettings::Tv(settings) = &mut device.settings else { return Err("Selected device is not a TV".into()) };
+            if settings.tv_ip != config.tv_ip || settings.webos_client_key != config.webos_client_key {
+                return Err("TV settings changed. Try again.".into());
+            }
+            settings.webos_client_key.clone_from(&pairing.key);
+            settings.webos_pin.clone_from(&pairing.pin);
+            Ok(())
+        })
+    }).map_err(|e| format!("{e:#}"))
 }
 
-#[cfg(target_os = "android")]
-#[tauri::command]
 pub(crate) async fn remote_button(app: AppHandle, device_id: String, button: String) -> Result<Option<&'static str>, String> {
     if !BUTTONS.contains(&button.as_str()) { return Err("Unsupported remote button".into()); }
     let config = config::tv(&app, &device_id)?;
     if wake_if_offline(&config, &button).await? {
         return Ok(Some("wake_sent"));
     }
-    let request = json!({"id":1,"action":"button","button":button,"tv_ip":config.tv_ip,
-        "client_key":config.webos_client_key});
-    let response = tauri::async_runtime::spawn_blocking({
-        let app = app.clone();
-        move || mobile_request(&app, request)
-    }).await.map_err(|e| e.to_string())??;
-    if response["ok"] != true { return Err(response["error"].as_str().unwrap_or("Remote command failed").into()); }
-    if let Some(key) = response["client_key"].as_str() {
-        if key != config.webos_client_key {
-            config::update(&app, |store| {
-                let device = store.device_mut(&device_id)?;
-                let DeviceSettings::Tv(settings) = &mut device.settings else { return Err("Selected device is not a TV".into()) };
-                settings.webos_client_key = key.to_owned();
-                Ok(())
-            })?;
-        }
-    }
+    let path = config::path(&app)?;
+    tauri::async_runtime::spawn_blocking(move || press_remote(&config, &device_id, &path, &button))
+        .await.map_err(|e| e.to_string())??;
     Ok(None)
 }
 

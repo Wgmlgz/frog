@@ -15,7 +15,7 @@ Install the CLI with `npm install -g @loongphy/codex-auth`. If Frog cannot find 
 - Rust owns device settings, root SSH, internal webOS Luna calls, audio, and Bluetooth reconnect logic.
 - Rust also talks directly to the lamps over the local Xiaomi miIO UDP protocol. It supports power, brightness, color temperature, and RGB color without a Python runtime or a Xiaomi server connection during control.
 - Setup scans local miIO devices and probes webOS TVs. Select an unconnected result or enter an IP address to probe a device on another subnet. For a lamp, the wizard can retrieve its token through Xiaomi account sign-in. CAPTCHA characters and email verification codes are entered manually in the wizard. A token obtained elsewhere can also be entered manually. Frog saves the Xiaomi session token in `frog.toml` so the account can be selected for another device; the account password is not saved. An expired session requires another sign-in.
-- The bundled `bscpylgtv` Python library is used only for remote-button emulation. Desktop builds run it in a packaged Python sidecar. Android builds run the same bridge in embedded Python through Chaquopy. Both keep the webOS session open between button presses; users do not need to install Python.
+- Rust handles TV pairing, power and remote buttons over secure webOS WebSockets on port 3001. Desktop, Android and watch controls share this client. Frog keeps existing pairing keys and records the TV’s TLS public key on the first successful connection. Pair on a trusted LAN. If the key changes, check the TV address before pairing again.
 - The TV remote’s Power button sends the webOS power command when the TV is reachable. If neither webOS port responds, Frog sends a Wake-on-LAN packet instead. In the TV’s Settings tab, enter the MAC address of its active network interface and the LAN’s IPv4 broadcast address. Enable **TV On With Mobile → Turn On via Wi-Fi** on supported LG TVs. The wake notification confirms packet transmission only.
 - All device instances and credentials live in one `frog.toml` in the OS app data directory. Each instance has a stable ID, name, type, and type-specific settings. The TV's SSH private key, webOS pairing key, lamp miIO tokens, and reusable Xiaomi account sessions are included in this TOML. The SSH key is materialized as a short-lived file when a TV command runs.
 - On first run, Frog imports the previous TV settings and key plus the previous lamp settings. On Windows it can also import the local lamp token file if no previous lamp settings exist. The original files are left in place as a backup; Frog uses `frog.toml` afterward.
@@ -114,28 +114,12 @@ froguser ALL=(root) NOPASSWD: /usr/bin/pmset sleepnow, /sbin/shutdown -h now, /s
 
 ## Development
 
-Clone with submodules:
+Install Node.js 22 and Rust. From the repository root, start a development build with
 
 ```text
-git clone --recurse-submodules <repository-url>
-```
-
-Install prerequisites: Node.js 22+, Rust, and Python 3.12+. The TV SSH connection uses an embedded Rust client, so no system OpenSSH client is needed. For a development build:
-
-```text
-python -m venv tv/.venv
-```
-
-Activate `tv/.venv` for your shell, then run:
-
-```text
-python -m pip install -e tv/vendor/bscpylgtv pyinstaller
 npm ci
-npm run sidecar
 npm run tauri:dev
 ```
-
-If using a virtual environment, install the Python packages into that environment. `npm run sidecar` uses `tv/.venv` when it exists and otherwise uses `python` or `python3` from `PATH`.
 
 Checks and packaging:
 
@@ -145,7 +129,7 @@ npm run build
 npm run tauri:build
 ```
 
-The CI workflow in [`.github/workflows/desktop.yml`](.github/workflows/desktop.yml) builds the Python sidecar for each target platform before building its Tauri installer. The older Python local server remains in `tv/` as a setup and troubleshooting tool.
+The optional standalone [TV troubleshooting tools](tv/README.md) use Python and the `tv/vendor/bscpylgtv` submodule. The app builds independently of those tools.
 
 ## App updates and releases
 
@@ -165,7 +149,7 @@ GitHub creates the release tag from the exact commit that built the installers. 
 
 ## Android
 
-Install Android Studio with SDK platform 37, Android SDK command-line tools, NDK 28.2.13676358, JDK 17 or newer, and host Python 3.12. Set `ANDROID_HOME`, `NDK_HOME`, and `JAVA_HOME` to those installations. If Chaquopy cannot find Python 3.12 on `PATH`, set `FROG_BUILD_PYTHON` to its executable path. Install the Rust targets you plan to package:
+Install Android Studio with SDK platform 37, Android SDK command-line tools, NDK 28.2.13676358 and JDK 17 or newer. Set `ANDROID_HOME`, `NDK_HOME`, and `JAVA_HOME` to those installations. Install the Rust targets you plan to package:
 
 ```text
 rustup target add aarch64-linux-android x86_64-linux-android
@@ -174,7 +158,7 @@ npm run android:prepare
 npm run android:build:debug
 ```
 
-`android:prepare` generates the Tauri Android project and stages the shared remote bridge and vendored `bscpylgtv` package for Chaquopy. Run it once after cloning. The build scripts refresh the staged Python files each time. The installable ARM64 debug APK is written to `src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk`. `npm run android:build:apk` builds a release APK, and `npm run android:build:aab` builds an Android App Bundle for ARM64 and x86_64.
+Run `npm run android:prepare` once after cloning to generate the Tauri Android project. The installable ARM64 debug APK is written to `src-tauri/gen/android/app/build/outputs/apk/universal/debug/app-universal-debug.apk`. `npm run android:build:apk` builds a release APK, and `npm run android:build:aab` builds an Android App Bundle for ARM64 and x86_64.
 
 The phone APK bundles the optional [Pixel Call Server](pixel-calls/README.md#add-the-pixel-to-frog). Building its audio helper requires Android SDK Platform 36 and Build Tools 36.0.0.
 

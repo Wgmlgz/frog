@@ -8,7 +8,7 @@ tv/*.pyc
 tools/bscpylgtv/
 .aiopylgtv.sqlite*
 
-# Tauri, Vite, Rust, and packaged Python sidecar
+# Tauri, Vite and Rust
 node_modules/
 dist/
 src-tauri/target/

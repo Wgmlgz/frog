@@ -161,7 +161,7 @@ fn next_request_id() -> u32 {
     counter.fetch_add(1, Ordering::Relaxed) % 9999 + 1
 }
 
-fn send(config: &LampConfig, method: &str, params: Value) -> Result<Value, String> {
+pub(crate) fn send(config: &LampConfig, method: &str, params: Value) -> Result<Value, String> {
     let ip = config
         .ip
         .parse::<Ipv4Addr>()

@@ -4,7 +4,7 @@ use super::{
 };
 use crate::{
     autostart, config,
-    devices::{bedside_lamp, bosch_dishwasher, frog, gate, pixel, polaris_kettle, tv},
+    devices::{bedside_lamp, bosch_dishwasher, frog, gate, pixel, polaris_kettle, robot_vacuum, tv},
     discovery, setup, updates,
 };
 use hyper::{body::Bytes, Method, StatusCode};
@@ -59,6 +59,10 @@ enum Operation {
     BoschDishwasher,
     PolarisKettle,
     SetKettleQuickTemperatures,
+    RobotVacuum,
+    SaveRobotVacuum,
+    SetRobotVacuumConfig,
+    GetRobotVacuumConfig,
     Intelpark,
     GateNumber,
     AddPixel,
@@ -144,7 +148,7 @@ impl Call {
         use Operation::*;
         let id = |entry: &Value| entry["id"].as_str().map(str::to_owned);
         match self.operation {
-            AddPolarisKettle | SaveBoschDishwasher | SetBoschQuickPrograms | AddPixel | FinishManualLamp | FinishCloudLamp | FinishNewTv => {
+            AddPolarisKettle | SaveBoschDishwasher | SetBoschQuickPrograms | AddPixel | FinishManualLamp | FinishCloudLamp | FinishNewTv | SaveRobotVacuum => {
                 id(result).into_iter().collect()
             }
             SaveLampConfig | SaveConfig | UpdatePixel | SetKettleQuickTemperatures => {
@@ -266,9 +270,12 @@ impl Call {
                 | SetLampBrightness | SetLampTemperature | SetLampRgb => {
                     self.lamp(controller).await
                 }
+                RobotVacuum => { let path=path.clone(); let id=argument::<String>(args,"deviceId")?; let action=argument::<String>(args,"action")?; tokio::task::spawn_blocking(move || value(robot_vacuum::operate(&path,&id,action))).await.map_err(|_| "Vacuum request failed".to_owned())? },
+            SetRobotVacuumConfig => value(robot_vacuum::write_config(path, &argument::<String>(args,"deviceId")?, argument(args,"name")?, argument(args,"address")?, argument(args,"device_id")?, argument(args,"token")?)),
                 SetBoschQuickPrograms => value(bosch_dishwasher::set_quick_programs(
                     path, &argument::<String>(args, "deviceId")?, argument(args, "programs")?,
                 )),
+                SaveRobotVacuum => value(robot_vacuum::save(path, argument(args,"deviceId")?, argument(args,"name")?, argument(args,"address")?, argument(args,"device_id")?, argument(args,"token")?)),
                 SaveBoschDishwasher | BoschDishwasher => {
                     let path = path.clone();
                     let args = args.clone();
@@ -440,20 +447,7 @@ impl Call {
             SetOutput => value(tv::set_output(app, arg!("deviceId"), arg!("output")).await),
             GetPairedDevices => value(tv::get_paired_devices(app, arg!("deviceId")).await),
             ConnectHeadphones => value(tv::connect_headphones(app, arg!("deviceId")).await),
-            RemoteButton => {
-                #[cfg(not(target_os = "android"))]
-                return value(
-                    tv::remote_button(
-                        app.clone(),
-                        app.state::<tv::AppState>(),
-                        arg!("deviceId"),
-                        arg!("button"),
-                    )
-                    .await,
-                );
-                #[cfg(target_os = "android")]
-                return value(tv::remote_button(app, arg!("deviceId"), arg!("button")).await);
-            }
+            RemoteButton => value(tv::remote_button(app, arg!("deviceId"), arg!("button")).await),
             AddPolarisKettle => value(
                 polaris_kettle::add_polaris_kettle(app, arg!("name"), arg!("ip"), arg!("share"))
                     .await,
@@ -461,6 +455,10 @@ impl Call {
             PolarisKettle => {
                 value(polaris_kettle::polaris_kettle(app, arg!("deviceId"), arg!("action")).await)
             }
+            SaveRobotVacuum => value(robot_vacuum::save(&config::path(&app)?, arg!("deviceId"), arg!("name"), arg!("address"), arg!("device_id"), arg!("token"))),
+            RobotVacuum => value(robot_vacuum::state(&config::path(&app)?, &argument::<String>(args, "deviceId")?)),
+            GetRobotVacuumConfig => value(robot_vacuum::read_config(&config::path(&app)?, &argument::<String>(args, "deviceId")?)),
+            SetRobotVacuumConfig => value(robot_vacuum::write_config(&config::path(&app)?, &argument::<String>(args, "deviceId")?, arg!("name"), arg!("address"), arg!("device_id"), arg!("token"))),
             SetKettleQuickTemperatures => value(polaris_kettle::set_kettle_quick_temperatures(
                 app,
                 arg!("deviceId"),
@@ -638,6 +636,7 @@ pub(super) fn device_actions(kind: &str) -> &[&'static str] {
             "remote_button",
         ],
         "polaris_kettle" => &["polaris_kettle", "set_kettle_quick_temperatures"],
+        "robot_vacuum" => &["robot_vacuum"],
         "gate" => &["open_gate"],
         "pixel" => &["pixel_send_sms", "pixel_arm", "pixel_audio", "pixel_end"],
         _ => &[],
@@ -654,6 +653,7 @@ pub(super) async fn device_state(
         "tv" => (Operation::GetState, json!({ "deviceId": id })),
         "bosch_dishwasher" => (Operation::BoschDishwasher, json!({ "deviceId": id })),
         "polaris_kettle" => (Operation::PolarisKettle, json!({ "deviceId": id })),
+        "robot_vacuum" => (Operation::RobotVacuum, json!({ "deviceId": id })),
         "gate" => (
             Operation::Intelpark,
             json!({ "request": { "type": "gate", "deviceId": id } }),
@@ -706,6 +706,7 @@ pub(super) async fn device_action(
             Operation::PolarisKettle,
             json!({ "deviceId": id, "action": args.remove("command").ok_or_else(invalid)? }),
         ),
+        "robot_vacuum" => (Operation::RobotVacuum, json!({ "deviceId": id, "action": args.remove("command").ok_or_else(invalid)? })),
         _ => (
             serde_json::from_value(action).map_err(|_| invalid())?,
             Value::Object(args),

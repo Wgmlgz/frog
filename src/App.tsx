@@ -12,7 +12,7 @@ import { invoke as nativeInvoke, isTauri } from '@tauri-apps/api/core'
 import { invoke, setSetupExecutor } from '@/lib/frog-api'
 import { DefaultDeviceExecutor, SetupExecutor } from '@/components/FrogExecutor'
 import { listen } from '@tauri-apps/api/event'
-import { ArrowLeft, ChevronRight, ClipboardCopy, ClipboardPaste, Coffee, SquareTerminal, House, LayoutGrid, Lightbulb, Monitor, Settings, Tv2, UserRound, Smartphone, WashingMachine } from 'lucide-react'
+import { ArrowLeft, Bot, ChevronRight, ClipboardCopy, ClipboardPaste, Coffee, SquareTerminal, House, LayoutGrid, Lightbulb, Monitor, Settings, Tv2, UserRound, Smartphone, WashingMachine } from 'lucide-react'
 import GateIcon from './devices/gate/GateIcon'
 import { lazy, Suspense, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -24,6 +24,7 @@ import FrogApiSettings from '@/components/FrogApiSettings'
 import BoschDishwasher from './devices/bosch/BoschDishwasher'
 import PolarisKettlePanel from './devices/polaris-kettle/PolarisKettlePanel'
 import PolarisKettleMonitor from './devices/polaris-kettle/PolarisKettleMonitor'
+import RobotVacuumPanel from './devices/robot-vacuum/RobotVacuumPanel'
 import GlobalLightControls from './devices/bedside-lamp/GlobalLightControls'
 import AddDeviceWizard from './setup/AddDeviceWizard'
 import GatePanel from './devices/gate/GatePanel'
@@ -209,7 +210,7 @@ export default function App() {
       <header className={`mb-3 flex min-h-17 min-w-0 items-center gap-3 desktop:col-start-2 desktop:row-start-1 desktop:mt-6 desktop:mb-4 ${workspaceWidth}`}>
         {(selected || adding || accountPage) && <Button variant="outline" size="icon-lg" aria-label="Go back" onClick={back}><ArrowLeft /></Button>}
         {(selected || accountPage || addingGate) && <div className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-secondary">
-          {selected?.type === 'gate' || accountPage === 'intelpark' || addingGate ? <GateIcon size={22} /> : accountPage === 'xiaomi' ? <UserRound size={22} /> : selected?.type === 'tv' ? <Tv2 size={22} /> : selected?.type === 'frog' ? <Monitor size={22} /> : selected?.type === 'pixel' ? <Smartphone size={22} /> : selected?.type === 'polaris_kettle' ? <Coffee size={22} /> : selected?.type === 'bosch_dishwasher' ? <WashingMachine size={22} /> : <Lightbulb size={22} />}
+          {selected?.type === 'gate' || accountPage === 'intelpark' || addingGate ? <GateIcon size={22} /> : accountPage === 'xiaomi' ? <UserRound size={22} /> : selected?.type === 'tv' ? <Tv2 size={22} /> : selected?.type === 'frog' ? <Monitor size={22} /> : selected?.type === 'pixel' ? <Smartphone size={22} /> : selected?.type === 'polaris_kettle' ? <Coffee size={22} /> : selected?.type === 'bosch_dishwasher' ? <WashingMachine size={22} /> : selected?.type === 'robot_vacuum' ? <Bot size={22} /> : <Lightbulb size={22} />}
         </div>}
         <div className="min-w-0 flex-1">
           {!detail && <p className="text-[11px] font-bold uppercase tracking-[.22em] text-muted-foreground desktop:hidden">Frog</p>}
@@ -245,6 +246,7 @@ export default function App() {
           : selected.type === 'pixel' ? <PixelPanel key={selected.id} device={selected} onUpdated={refresh} onRemove={removeSelected} isRemoving={remove.isPending} />
           : selected.type === 'gate' ? <GatePanel key={selected.id} device={selected} onRemove={removeSelected} isRemoving={remove.isPending} onAccount={openAccount} />
           : selected.type === 'bosch_dishwasher' ? <BoschDishwasher key={selected.id} device={selected} onUpdated={refresh} onRemove={removeSelected} isRemoving={remove.isPending} />
+          : selected.type === 'robot_vacuum' ? <RobotVacuumPanel key={selected.id} device={selected} onUpdated={refresh} onRemove={removeSelected} isRemoving={remove.isPending} />
           : selected.type === 'polaris_kettle' ? <PolarisKettlePanel key={selected.id} device={selected}
             onUpdated={changes => {
               queryClient.setQueryData<Device[]>(devicesKey, items =>

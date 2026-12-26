@@ -1,15 +1,5 @@
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use tauri::{plugin::{Builder, PluginHandle, TauriPlugin}, Manager, Runtime};
-
-#[derive(Serialize)]
-struct Request<'a> {
-    json: &'a str,
-}
-
-#[derive(Deserialize)]
-struct Response {
-    json: String,
-}
 
 #[derive(Deserialize)]
 struct ClipboardText {
@@ -59,11 +49,6 @@ impl<R: Runtime> TvPython<R> {
     pub fn acquire_multicast(&self) -> Result<MulticastGuard<'_, R>, tauri::plugin::mobile::PluginInvokeError> {
         self.0.run_mobile_plugin::<()>("acquireMulticast", ())?;
         Ok(MulticastGuard(&self.0))
-    }
-
-    pub fn request(&self, json: &str) -> Result<String, tauri::plugin::mobile::PluginInvokeError> {
-        let response: Response = self.0.run_mobile_plugin("request", Request { json })?;
-        Ok(response.json)
     }
 
     pub fn refresh_widgets(&self) -> Result<(), tauri::plugin::mobile::PluginInvokeError> {

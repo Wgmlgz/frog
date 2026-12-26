@@ -6,6 +6,7 @@ use crate::{
         frog::FrogConfig,
         gate::{GateSettings, IntelparkAccount},
         polaris_kettle::KettleConfig,
+        robot_vacuum::RobotVacuumConfig,
         pixel::PixelConfig,
         tv::TvConfig,
     },
@@ -111,6 +112,7 @@ pub(crate) enum DeviceSettings {
     ColorBulb(LampConfig),
     PolarisKettle(KettleConfig),
     BoschDishwasher(BoschConfig),
+    RobotVacuum(RobotVacuumConfig),
     Gate(GateSettings),
     Pixel(PixelConfig),
 }
@@ -124,6 +126,7 @@ impl DeviceSettings {
             Self::ColorBulb(_) => "color_bulb",
             Self::PolarisKettle(_) => "polaris_kettle",
             Self::BoschDishwasher(_) => "bosch_dishwasher",
+            Self::RobotVacuum(_) => "robot_vacuum",
             Self::Gate(_) => "gate",
             Self::Pixel(_) => "pixel",
         }
@@ -153,6 +156,7 @@ impl From<&DeviceEntry> for DeviceSummary {
             DeviceSettings::BedsideLamp(settings) | DeviceSettings::ColorBulb(settings) => settings.ip.clone(),
             DeviceSettings::PolarisKettle(settings) => settings.ip.to_string(),
             DeviceSettings::BoschDishwasher(settings) => settings.ip.to_string(),
+            DeviceSettings::RobotVacuum(settings) => settings.ip.clone(),
             DeviceSettings::Gate(settings) => settings.property.clone(),
             DeviceSettings::Pixel(settings) => settings.address(),
         };
@@ -380,6 +384,7 @@ fn validate(config: &AppConfig) -> Result<(), String> {
             DeviceSettings::Frog(settings) => settings.validate()?,
             DeviceSettings::Pixel(settings) => settings.validate()?,
             DeviceSettings::BoschDishwasher(settings) => settings.validate()?,
+            DeviceSettings::RobotVacuum(settings) => settings.validate()?,
             DeviceSettings::BedsideLamp(settings) => settings.validate()?,
             DeviceSettings::ColorBulb(settings) => settings.validate()?,
             DeviceSettings::PolarisKettle(settings) => {

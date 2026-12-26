@@ -51,6 +51,8 @@ function deviceStatusQuery(device: Device) {
           return 'connected'
         },
       })
+    case 'robot_vacuum':
+      return queryOptions({ ...poll, queryKey: ['robot-vacuum', deviceId], queryFn: () => invoke<{ state: string }>('robot_vacuum', { deviceId }), select: ({ state }): KnownStatus => ['cleaning','spot_cleaning','zone_cleaning'].includes(state) ? 'active' : 'idle' })
     case 'tv':
       return queryOptions({
         ...poll, queryKey: ['tv-status', deviceId, address],
