@@ -1,3 +1,5 @@
+import { CodexSkeleton } from './codex/CodexSkeleton'
+import { Skeleton } from './components/ui/skeleton'
 import ConfigSyncSettings from '@/components/ConfigSyncSettings'
 import { AppUpdates } from '@/components/AppUpdates'
 import StartupSettings from '@/components/StartupSettings'
@@ -229,7 +231,7 @@ export default function App() {
 
       <main className={`@container order-2 min-w-0 desktop:col-start-2 desktop:row-start-2 desktop:pb-8 ${workspaceWidth}`} aria-labelledby="page-title">
       <div className={wide ? undefined : 'desktop:max-w-2xl'}>
-      {codexOpened && <Suspense fallback={showCodex && <p role="status">Loading Codex...</p>}>
+      {codexOpened && <Suspense fallback={showCodex && <CodexSkeleton />}>
         <CodexPage visible={showCodex} />
       </Suspense>}
       {!detail && page !== 'settings' && page !== 'codex' && !!configNotices.data?.length && <details className="mb-4 rounded-lg border bg-card px-4 py-3 text-sm">
@@ -269,7 +271,14 @@ export default function App() {
       }} /> : adding ? <AddDeviceWizard key={workflowExecutor} onAddGate={() => setAddingGate(true)} onDone={device => { refresh(); setAdding(false); setSelectedId(device.id); void invoke('cancel_device_setup') }}
         onCancel={() => { setAdding(false); void invoke('cancel_device_setup') }} /> : page === 'main' ? <>
           {devices.error && <p className="mb-4 text-sm text-destructive">{message(devices.error)}</p>}
-          {devices.isLoading && <p role="status" className="text-sm text-muted-foreground">Loading saved devices…</p>}
+          {devices.isLoading && <div role="status" className="grid gap-3 @2xl:grid-cols-2 desktop:gap-5">
+            <span className="sr-only">Loading saved devices…</span>
+            {[0, 1].map(index => <div key={index} className="space-y-4 rounded-xl border bg-card p-5">
+              <Skeleton className="h-5 w-32" />
+              <Skeleton className="h-4 w-2/3" />
+              <Skeleton className="h-10 w-full" />
+            </div>)}
+          </div>}
           {devices.isSuccess && !hasGroups && <div className="flex flex-wrap items-center gap-3">
             <p className="text-sm text-muted-foreground">Add a light, gate, kettle, or dishwasher to see it here.</p>
             <Button variant="outline" onClick={() => navigate('devices')}>Go to Devices</Button>

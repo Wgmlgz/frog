@@ -177,3 +177,22 @@ export async function runRawCommand(command: string, options?: CliOptions) {
     cliPath: normalizedCliPath(options),
   })
 }
+
+export type T3Setup = {
+  config: string
+  root: string
+  accounts: { name: string; folder: string; added: boolean }[]
+  removed: string[]
+}
+
+export function getT3Setup() {
+  return invoke<T3Setup | null>('codex_t3_setup')
+}
+
+export function exportT3(options: CliOptions) {
+  return invoke<T3Setup>('codex_t3_export', { cliPath: normalizedCliPath(options) })
+}
+
+export function openT3(folder: boolean) {
+  return invoke<void>('codex_t3_open', { folder })
+}

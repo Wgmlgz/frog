@@ -80,6 +80,12 @@ pub fn run() {
         #[cfg(desktop)]
         codex::codex_export_accounts,
         #[cfg(desktop)]
+        codex::t3::codex_t3_export,
+        #[cfg(desktop)]
+        codex::t3::codex_t3_setup,
+        #[cfg(desktop)]
+        codex::t3::codex_t3_open,
+        #[cfg(desktop)]
         codex::codex_set_auto_switch,
         #[cfg(desktop)]
         codex::codex_set_auto_switch_thresholds,

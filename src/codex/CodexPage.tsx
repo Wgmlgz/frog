@@ -11,6 +11,9 @@ import { Label } from '@/components/ui/label'
 import { NativeSelect } from '@/components/ui/native-select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
+import { Skeleton } from '@/components/ui/skeleton'
+import { AccountsSkeleton, UsageSkeleton } from './CodexSkeleton'
+import T3Export from './T3Export'
 import * as cli from './api'
 
 const pathKey = 'frog.codex.cliPath'
@@ -70,9 +73,10 @@ export default function CodexPage({ visible }: { visible: boolean }) {
     <Card className="flex-row flex-wrap items-center gap-4 p-5">
       <div className="min-w-0 flex-1 basis-48">
         <p className="mb-1 text-xs font-medium text-muted-foreground">Active account</p>
-        <p className="truncate font-semibold" title={active?.label}>{active?.label ?? (overview.isLoading ? 'Loading…' : 'None')}</p>
+        {overview.isLoading ? <Skeleton className="my-0.5 h-5 w-44 max-w-full" />
+          : <p className="truncate font-semibold" title={active?.label}>{active?.label ?? 'None'}</p>}
       </div>
-      {active && <div className="flex flex-wrap gap-5">
+      {overview.isLoading ? <UsageSkeleton /> : active && <div className="flex flex-wrap gap-5">
         <Usage label="5h left" value={active.usage5h} />
         <Usage label="Weekly left" value={active.usageWeekly} />
       </div>}
@@ -90,18 +94,21 @@ export default function CodexPage({ visible }: { visible: boolean }) {
           <TabsTrigger value="settings"><Settings />Settings</TabsTrigger>
           <TabsTrigger value="console"><SquareTerminal />Console</TabsTrigger>
         </TabsList>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          <T3Export options={options} disabled={busy || !accounts.length} run={run} />
           <Button variant="outline" disabled={busy || !accounts.length}
             title="Export all account credentials and open the backup folder"
             onClick={() => run('Export accounts', () => cli.exportAccounts(options))}>
             <Download />Export all
           </Button>
-          <NativeSelect aria-label="Usage refresh mode" value={mode} disabled={busy} onChange={e => setMode(e.target.value as cli.RefreshMode)}>
-            <option value="default">CLI default</option><option value="api">API refresh</option><option value="skip-api">Local only</option>
-          </NativeSelect>
-          <Button variant="outline" size="icon" aria-label="Refresh accounts" title="Refresh accounts" disabled={busy || overview.isFetching} onClick={() => void overview.refetch()}>
-            <RefreshCw className={overview.isFetching ? 'animate-spin' : ''} />
-          </Button>
+          <div className="grid grid-cols-[8rem_auto] items-center gap-2">
+            <NativeSelect aria-label="Usage refresh mode" value={mode} disabled={busy} onChange={e => setMode(e.target.value as cli.RefreshMode)}>
+              <option value="default">CLI default</option><option value="api">API refresh</option><option value="skip-api">Local only</option>
+            </NativeSelect>
+            <Button variant="outline" size="icon" aria-label="Refresh accounts" title="Refresh accounts" disabled={busy || overview.isFetching} onClick={() => void overview.refetch()}>
+              <RefreshCw className={overview.isFetching ? 'animate-spin' : ''} />
+            </Button>
+          </div>
         </div>
       </div>
       {overview.error && <Card role="alert" className="items-start gap-2 p-4 text-sm">
@@ -110,6 +117,7 @@ export default function CodexPage({ visible }: { visible: boolean }) {
         {tab !== 'settings' && <Button variant="outline" size="sm" onClick={() => setTab('settings')}>Codex settings</Button>}
       </Card>}
       <TabsContent value="accounts">
+        {overview.isLoading && <AccountsSkeleton />}
         {data && <Accounts key={path} accounts={accounts} options={options} busy={busy} run={run} add={() => setTab('add')} />}
       </TabsContent>
       <TabsContent value="add"><AddAccount options={options} busy={busy} run={run} /></TabsContent>
