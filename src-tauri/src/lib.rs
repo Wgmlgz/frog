@@ -78,6 +78,8 @@ pub fn run() {
         #[cfg(desktop)]
         codex::codex_run_import,
         #[cfg(desktop)]
+        codex::codex_export_accounts,
+        #[cfg(desktop)]
         codex::codex_set_auto_switch,
         #[cfg(desktop)]
         codex::codex_set_auto_switch_thresholds,

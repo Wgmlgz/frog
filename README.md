@@ -10,6 +10,10 @@ Open **Codex** in the sidebar to see remaining usage, switch accounts, or stop, 
 
 Install the CLI with `npm install -g @loongphy/codex-auth`. If Frog cannot find it, set the executable path under **Codex → Settings**. Use **Add** to sign in or import accounts and **Console** for command help and output. The CLI manages account files on this computer. Frog keeps these commands out of its network API and does not sync Codex accounts to peers.
 
+In **Codex → Add → Import accounts**, drop a JSON file, folder, or ZIP, review the path, then click **Import**. ZIP imports include JSON files in nested folders. Each ZIP can contain up to 4,096 JSON files, with a 64 MiB limit on both the archive and the combined extracted JSON. Use an alias only for a single account.
+
+**Export all** saves every account through `codex-auth` and opens its backup folder in the system file manager. The exported files contain sign-in credentials. Keep them private.
+
 ## Architecture
 
 - Rust owns device settings, root SSH, internal webOS Luna calls, audio, and Bluetooth reconnect logic.

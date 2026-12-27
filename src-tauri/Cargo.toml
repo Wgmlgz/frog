@@ -68,6 +68,7 @@ jni = "0.21"
 [target.'cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))'.dependencies]
 regex = "1"
 shlex = "2"
+zip = { version = "6", default-features = false, features = ["deflate"] }
 
 [target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
 sysinfo = { version = "0.33", default-features = false, features = ["system"] }

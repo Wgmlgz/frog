@@ -79,6 +79,7 @@ export default function App() {
   const [accountPage, setAccountPage] = useState<'intelpark' | 'xiaomi' | null>(null)
   const [workflowExecutor, setWorkflowExecutor] = useState<string | null>(null)
   const [page, setPage] = useState<Page>('main')
+  const [codexOpened, setCodexOpened] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
   const devicesKey = ['devices'] as const
   const devices = useQuery({ queryKey: devicesKey, queryFn: () => invoke<Device[]>('list_devices') })
@@ -171,6 +172,7 @@ export default function App() {
     setSelectedId(null)
     setAddingGate(false)
     setAdding(false)
+    if (next === 'codex') setCodexOpened(true)
     setPage(next)
   }
   const handleAndroidBack = useEffectEvent(({ canGoBack }: OnBackButtonPressPayload) => {
@@ -199,6 +201,7 @@ export default function App() {
   const pageTitle = pages.find(item => item.id === page)?.label
   const title = accountPage === 'intelpark' ? 'Intelpark' : accountPage === 'xiaomi' ? 'Xiaomi accounts'
     : addingGate ? 'Add gates' : selected ? selected.name : adding ? 'Add device' : pageTitle
+  const showCodex = page === 'codex' && !detail
   const wide = detail ? !!selected && !accountPage : page !== 'settings'
   const intelparkPage = accountPage === 'intelpark' || addingGate || selected?.type === 'gate'
 
@@ -226,6 +229,9 @@ export default function App() {
 
       <main className={`@container order-2 min-w-0 desktop:col-start-2 desktop:row-start-2 desktop:pb-8 ${workspaceWidth}`} aria-labelledby="page-title">
       <div className={wide ? undefined : 'desktop:max-w-2xl'}>
+      {codexOpened && <Suspense fallback={showCodex && <p role="status">Loading Codex...</p>}>
+        <CodexPage visible={showCodex} />
+      </Suspense>}
       {!detail && page !== 'settings' && page !== 'codex' && !!configNotices.data?.length && <details className="mb-4 rounded-lg border bg-card px-4 py-3 text-sm">
         <summary className="cursor-pointer font-medium">
           Skipped {configNotices.data.length} device {configNotices.data.length === 1 ? 'entry' : 'entries'} in Frog config
@@ -275,9 +281,7 @@ export default function App() {
               onDetails={setSelectedId} />}
             {kitchen.length > 0 && <KitchenCard devices={kitchen} onOpen={setSelectedId} />}
           </div>
-        </> : page === 'codex' ? (
-          <Suspense fallback={<p role="status">Loading Codex...</p>}><CodexPage /></Suspense>
-        ) : page === 'devices' ? <>
+        </> : page === 'codex' ? null : page === 'devices' ? <>
           {devices.error && <p className="mb-4 text-sm text-destructive">{message(devices.error)}</p>}
           <DeviceGrid devices={deviceOrderDraft ?? devices.data ?? []} sorting={deviceOrderDraft !== null}
             onOpen={setSelectedId} onAdd={() => setAdding(true)} onReorder={reorderDevice} />

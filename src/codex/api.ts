@@ -121,6 +121,10 @@ export async function startLogin(deviceAuth: boolean, onLine: (line: string) => 
   })
 }
 
+export async function exportAccounts(options?: CliOptions) {
+  return invoke<CliCommandResult>('codex_export_accounts', { cliPath: normalizedCliPath(options) })
+}
+
 export async function runImport(request: ImportRequest, options?: CliOptions) {
   return invoke<CliCommandResult>('codex_run_import', {
     request,

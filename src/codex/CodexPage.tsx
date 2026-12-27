@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRightLeft, Check, CircleStop, Globe, KeyRound, Play, Plus, RefreshCw, RotateCw, Search, Settings, SquareTerminal, Trash2, Users } from 'lucide-react'
+import { ArrowRightLeft, Check, CircleStop, Download, FileUp, Globe, KeyRound, Play, Plus, RefreshCw, RotateCw, Search, Settings, SquareTerminal, Trash2, Users } from 'lucide-react'
 import { toast } from 'sonner'
 import ConfirmAction from '@/components/ConfirmAction'
 import { Button } from '@/components/ui/button'
@@ -20,7 +21,7 @@ type Run = (title: string, operation: Action['run']) => void
 type Entry = { title: string; output: string; failed: boolean }
 const message = (error: unknown) => error instanceof Error ? error.message : String(error)
 
-export default function CodexPage() {
+export default function CodexPage({ visible }: { visible: boolean }) {
   const client = useQueryClient()
   const [path, setPath] = useState(() => localStorage.getItem(pathKey) ?? '')
   const [mode, setMode] = useState<cli.RefreshMode>('default')
@@ -32,7 +33,9 @@ export default function CodexPage() {
     queryKey: [...queryKey, path, mode],
     queryFn: () => cli.getCliOverview(mode, options),
     refetchInterval: busy ? false : 30_000,
-    refetchOnWindowFocus: false,
+    refetchIntervalInBackground: true,
+    refetchOnWindowFocus: !busy,
+    staleTime: 30_000,
   })
   const { data } = overview
   const accounts = data?.accounts ?? []
@@ -60,6 +63,9 @@ export default function CodexPage() {
     if (!client.isMutating({ mutationKey: actionKey })) action.mutate({ title, run: operation })
   }
 
+  // Keep the overview subscription alive when navigating to another page.
+  if (!visible) return null
+
   return <div className="space-y-5">
     <Card className="flex-row flex-wrap items-center gap-4 p-5">
       <div className="min-w-0 flex-1 basis-48">
@@ -84,7 +90,12 @@ export default function CodexPage() {
           <TabsTrigger value="settings"><Settings />Settings</TabsTrigger>
           <TabsTrigger value="console"><SquareTerminal />Console</TabsTrigger>
         </TabsList>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" disabled={busy || !accounts.length}
+            title="Export all account credentials and open the backup folder"
+            onClick={() => run('Export accounts', () => cli.exportAccounts(options))}>
+            <Download />Export all
+          </Button>
           <NativeSelect aria-label="Usage refresh mode" value={mode} disabled={busy} onChange={e => setMode(e.target.value as cli.RefreshMode)}>
             <option value="default">CLI default</option><option value="api">API refresh</option><option value="skip-api">Local only</option>
           </NativeSelect>
@@ -184,6 +195,28 @@ function AddAccount({ run, busy, options }: Panel) {
   const [path, setPath] = useState('')
   const [alias, setAlias] = useState('')
   const [instructions, setInstructions] = useState('')
+  const [dragging, setDragging] = useState(false)
+  const rebuild = mode === 'purge'
+  useEffect(() => {
+    if (busy || rebuild) return
+    let active = true
+    const listener = getCurrentWebview().onDragDropEvent(({ payload }) => {
+      if (!active) return
+      setDragging(payload.type === 'enter' || payload.type === 'over')
+      if (payload.type !== 'drop') return
+      if (payload.paths.length !== 1) {
+        toast.error('Drop one file, folder, or ZIP at a time.')
+        return
+      }
+      setPath(payload.paths[0])
+    }).catch(error => {
+      if (active) toast.error(message(error))
+    })
+    return () => {
+      active = false
+      void listener.then(unlisten => unlisten?.())
+    }
+  }, [busy, rebuild])
   const login = (device: boolean) => {
     setInstructions('')
     run(device ? 'Device login' : 'Browser login', async () => {
@@ -194,7 +227,6 @@ function AddAccount({ run, busy, options }: Panel) {
       }
     })
   }
-  const rebuild = mode === 'purge'
   const submit = () => run(rebuild ? 'Rebuild registry' : 'Import accounts', () =>
     cli.runImport({ mode, path, alias: rebuild ? undefined : alias }, options))
   return <div className="grid items-start gap-4 @3xl:grid-cols-2">
@@ -211,6 +243,12 @@ function AddAccount({ run, busy, options }: Panel) {
       <NativeSelect aria-label="Import type" value={mode} onChange={e => setMode(e.target.value as cli.ImportMode)}>
         <option value="file">File or folder</option><option value="cpa">CPA JSON</option><option value="purge">Rebuild registry</option>
       </NativeSelect>
+      {!rebuild && <label htmlFor="import-path"
+        className={`flex cursor-text flex-col items-center gap-2 rounded-lg border-2 border-dashed p-5 text-center text-sm ${dragging && !busy ? 'border-primary bg-primary/10' : 'text-muted-foreground'}`}>
+        <FileUp className="size-5" />
+        <span>{dragging && !busy ? 'Drop to set the import path' : 'Drop a JSON file, folder, or ZIP here'}</span>
+        <span className="text-xs">ZIP imports include JSON files in subfolders.</span>
+      </label>}
       <Label htmlFor="import-path">{mode === 'file' ? 'File or folder path' : 'Scan path (optional)'}</Label>
       <Input id="import-path" value={path} onChange={e => setPath(e.target.value)} />
       {!rebuild && <><Label htmlFor="import-alias">Alias (optional)</Label><Input id="import-alias" value={alias} onChange={e => setAlias(e.target.value)} /></>}

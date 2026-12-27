@@ -1,3 +1,4 @@
+mod transfer;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -983,8 +984,8 @@ fn compact_duration(seconds: u64) -> String {
     match seconds {
         0..=59 => "<1m".to_string(),
         60..=3599 => format!("{}m", seconds / 60),
-        3600..=86399 => format!("{}h", seconds / 3600),
-        _ => format!("{}d", seconds / 86400),
+        3600..=86399 => format!("{}h {}m", seconds / 3600, seconds / 60 % 60),
+        _ => format!("{}d {}h", seconds / 86400, seconds / 3600 % 24),
     }
 }
 
@@ -1332,6 +1333,32 @@ pub(crate) async fn codex_start_login(
 }
 
 #[tauri::command]
+pub(crate) async fn codex_export_accounts(
+    cli_path: Option<String>,
+) -> Result<CliCommandResult, String> {
+    run_blocking(move || {
+        let result = ensure_success(
+            "Exporting accounts",
+            execute_codex_auth(&["export".into()], cli_path)?,
+        )?;
+        let folder = transfer::export_directory(&result.stdout)
+            .or_else(|| transfer::export_directory(&result.stderr))
+            .ok_or_else(|| {
+                "Export completed but the CLI did not report a backup directory.".to_string()
+            })?;
+        if !Path::new(folder).is_dir() {
+            return Err(format!(
+                "Export completed but the folder was not found: {folder}"
+            ));
+        }
+        tauri_plugin_opener::open_path(folder, None::<&str>)
+            .map_err(|err| format!("Export completed. Could not open {folder}: {err}"))?;
+        Ok(result)
+    })
+    .await
+}
+
+#[tauri::command]
 pub(crate) async fn codex_run_import(
     request: ImportRequest,
     cli_path: Option<String>,
@@ -1351,6 +1378,30 @@ pub(crate) async fn codex_run_import(
             .alias
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty());
+
+        let archive = path
+            .as_deref()
+            .map(Path::new)
+            .filter(|p| {
+                !p.is_dir()
+                    && p.extension()
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("zip"))
+            })
+            .map(|p| {
+                if mode == "purge" {
+                    return Err("Rebuild needs a directory, not a ZIP archive.".to_string());
+                }
+                transfer::unpack(p).map_err(|err| format!("Cannot import ZIP: {err}"))
+            })
+            .transpose()?;
+        let path = if let Some((_, target)) = &archive {
+            if alias.is_some() && target.is_dir() {
+                return Err("Clear the alias to import multiple files.".to_string());
+            }
+            Some(target.to_string_lossy().into_owned())
+        } else {
+            path
+        };
 
         let mut args = vec![String::from("import")];
 
@@ -1511,8 +1562,9 @@ pub(crate) async fn codex_run_raw_command(
 #[cfg(test)]
 mod tests {
     use super::{
-        parse_json_list, parse_list_output, parse_raw_command, parse_status_output,
-        parse_supported_commands, status_overview_from_list, supports_json_list,
+        compact_duration, parse_json_list, parse_list_output, parse_raw_command,
+        parse_status_output, parse_supported_commands, status_overview_from_list,
+        supports_json_list,
     };
 
     #[cfg(not(target_os = "macos"))]
@@ -1569,6 +1621,17 @@ mod tests {
         assert_eq!(parsed[0].selector, "active@example.com");
         assert_eq!(parsed[1].email.as_deref(), Some("alias@example.com"));
         assert_eq!(parsed[1].plan, "Pro");
+    }
+
+    #[test]
+    fn formats_reset_durations() {
+        assert_eq!(compact_duration(59), "<1m");
+        assert_eq!(compact_duration(3599), "59m");
+        assert_eq!(compact_duration(3600), "1h 0m");
+        assert_eq!(compact_duration(4 * 3600 + 17 * 60 + 59), "4h 17m");
+        assert_eq!(compact_duration(86399), "23h 59m");
+        assert_eq!(compact_duration(86400), "1d 0h");
+        assert_eq!(compact_duration(6 * 86400 + 8 * 3600 + 60), "6d 8h");
     }
 
     #[test]
