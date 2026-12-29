@@ -94,22 +94,6 @@ export default function CodexPage({ visible }: { visible: boolean }) {
           <TabsTrigger value="settings"><Settings />Settings</TabsTrigger>
           <TabsTrigger value="console"><SquareTerminal />Console</TabsTrigger>
         </TabsList>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-          <T3Export options={options} disabled={busy || !accounts.length} run={run} />
-          <Button variant="outline" disabled={busy || !accounts.length}
-            title="Export all account credentials and open the backup folder"
-            onClick={() => run('Export accounts', () => cli.exportAccounts(options))}>
-            <Download />Export all
-          </Button>
-          <div className="grid grid-cols-[8rem_auto] items-center gap-2">
-            <NativeSelect aria-label="Usage refresh mode" value={mode} disabled={busy} onChange={e => setMode(e.target.value as cli.RefreshMode)}>
-              <option value="default">CLI default</option><option value="api">API refresh</option><option value="skip-api">Local only</option>
-            </NativeSelect>
-            <Button variant="outline" size="icon" aria-label="Refresh accounts" title="Refresh accounts" disabled={busy || overview.isFetching} onClick={() => void overview.refetch()}>
-              <RefreshCw className={overview.isFetching ? 'animate-spin' : ''} />
-            </Button>
-          </div>
-        </div>
       </div>
       {overview.error && <Card role="alert" className="items-start gap-2 p-4 text-sm">
         <p className="break-all text-destructive">{message(overview.error)}</p>
@@ -118,7 +102,8 @@ export default function CodexPage({ visible }: { visible: boolean }) {
       </Card>}
       <TabsContent value="accounts">
         {overview.isLoading && <AccountsSkeleton />}
-        {data && <Accounts key={path} accounts={accounts} options={options} busy={busy} run={run} add={() => setTab('add')} />}
+        {data && <Accounts key={path} accounts={accounts} options={options} busy={busy} run={run} add={() => setTab('add')}
+          mode={mode} setMode={setMode} refreshing={overview.isFetching} refresh={() => void overview.refetch()} />}
       </TabsContent>
       <TabsContent value="add"><AddAccount options={options} busy={busy} run={run} /></TabsContent>
       <TabsContent value="settings">
@@ -147,7 +132,7 @@ function Usage({ label, value }: { label: string; value: string }) {
 
 type Panel = { options: cli.CliOptions; run: Run; busy: boolean }
 
-function Accounts({ accounts, options, run, busy, add }: Panel & { accounts: cli.CliAccountOverview[]; add: () => void }) {
+function Accounts({ accounts, options, run, busy, add, mode, setMode, refreshing, refresh }: Panel & { accounts: cli.CliAccountOverview[]; add: () => void; mode: cli.RefreshMode; setMode: (mode: cli.RefreshMode) => void; refreshing: boolean; refresh: () => void }) {
   const [filter, setFilter] = useState('')
   const [selection, setSelection] = useState<string[]>([])
   const selected = selection.filter(id => accounts.some(a => a.selector === id))
@@ -159,12 +144,24 @@ function Accounts({ accounts, options, run, busy, add }: Panel & { accounts: cli
     <Button onClick={add}><Plus />Add account</Button>
   </Card>
   return <Card className="gap-0 py-0">
-    <div className="flex flex-wrap items-center gap-3 p-4">
+    <div className="flex flex-nowrap items-center gap-3 overflow-x-auto p-4">
       <div className="relative min-w-40 flex-1">
         <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
         <Input aria-label="Search accounts" placeholder="Search accounts or plans" className="pl-9" value={filter} onChange={e => setFilter(e.target.value)} />
       </div>
       <Label><input type="checkbox" checked={all} disabled={busy || !visible.length} onChange={e => toggle(visible.map(a => a.selector), e.target.checked)} />All visible ({visible.length})</Label>
+      <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-2">
+        <T3Export options={options} disabled={busy || !accounts.length} run={run} />
+        <Button variant="outline" size="sm" disabled={busy || !accounts.length}
+          title="Export all account credentials and open the backup folder"
+          onClick={() => run('Export accounts', () => cli.exportAccounts(options))}><Download />Export all</Button>
+        <NativeSelect aria-label="Usage refresh mode" className="w-28" value={mode} disabled={busy} onChange={e => setMode(e.target.value as cli.RefreshMode)}>
+          <option value="default">CLI default</option><option value="api">API refresh</option><option value="skip-api">Local only</option>
+        </NativeSelect>
+        <Button variant="outline" size="icon-sm" aria-label="Refresh accounts" title="Refresh accounts" disabled={busy || refreshing} onClick={refresh}>
+          <RefreshCw className={refreshing ? 'animate-spin' : ''} />
+        </Button>
+      </div>
       {selected.length > 0 && <ConfirmAction title="Remove selected accounts?" label="Remove" destructive
         description={`Remove ${selected.length} saved account(s) from this computer, including any selected outside the filter. This cannot be undone.`}
         onConfirm={() => run('Remove accounts', async () => {

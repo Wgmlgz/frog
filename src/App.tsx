@@ -26,6 +26,7 @@ import FrogApiSettings from '@/components/FrogApiSettings'
 import BoschDishwasher from './devices/bosch/BoschDishwasher'
 import PolarisKettlePanel from './devices/polaris-kettle/PolarisKettlePanel'
 import PolarisKettleMonitor from './devices/polaris-kettle/PolarisKettleMonitor'
+import OpenWrtPanel from './devices/openwrt/OpenWrtPanel'
 import RobotVacuumPanel from './devices/robot-vacuum/RobotVacuumPanel'
 import GlobalLightControls from './devices/bedside-lamp/GlobalLightControls'
 import AddDeviceWizard from './setup/AddDeviceWizard'
@@ -224,9 +225,7 @@ export default function App() {
         </div>
         {!intelparkPage && page !== 'codex' && <ControlPathIndicator target={accountPage || adding
           ? { type: 'workflow', executor: workflowExecutor }
-          : selected?.type === 'frog'
-            ? { type: 'frog_peer', device_id: selected.id }
-            : { type: 'device_controls' }} />}
+          : { type: 'device_controls' }} />}
       </header>
 
       <main className={`@container order-2 min-w-0 desktop:col-start-2 desktop:row-start-2 desktop:pb-8 ${workspaceWidth}`} aria-labelledby="page-title">
@@ -254,6 +253,7 @@ export default function App() {
           : selected.type === 'pixel' ? <PixelPanel key={selected.id} device={selected} onUpdated={refresh} onRemove={removeSelected} isRemoving={remove.isPending} />
           : selected.type === 'gate' ? <GatePanel key={selected.id} device={selected} onRemove={removeSelected} isRemoving={remove.isPending} onAccount={openAccount} />
           : selected.type === 'bosch_dishwasher' ? <BoschDishwasher key={selected.id} device={selected} onUpdated={refresh} onRemove={removeSelected} isRemoving={remove.isPending} />
+          : selected.type === 'openwrt' ? <OpenWrtPanel key={selected.id} device={selected} onUpdated={refresh} onRemove={removeSelected} isRemoving={remove.isPending} />
           : selected.type === 'robot_vacuum' ? <RobotVacuumPanel key={selected.id} device={selected} onUpdated={refresh} onRemove={removeSelected} isRemoving={remove.isPending} />
           : selected.type === 'polaris_kettle' ? <PolarisKettlePanel key={selected.id} device={selected}
             onUpdated={changes => {

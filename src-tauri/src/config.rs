@@ -7,6 +7,7 @@ use crate::{
         gate::{GateSettings, IntelparkAccount},
         polaris_kettle::KettleConfig,
         robot_vacuum::RobotVacuumConfig,
+        openwrt::OpenWrtConfig,
         pixel::PixelConfig,
         tv::TvConfig,
     },
@@ -115,6 +116,8 @@ pub(crate) enum DeviceSettings {
     RobotVacuum(RobotVacuumConfig),
     Gate(GateSettings),
     Pixel(PixelConfig),
+    #[serde(rename = "openwrt")]
+    OpenWrt(OpenWrtConfig),
 }
 
 impl DeviceSettings {
@@ -129,6 +132,7 @@ impl DeviceSettings {
             Self::RobotVacuum(_) => "robot_vacuum",
             Self::Gate(_) => "gate",
             Self::Pixel(_) => "pixel",
+            Self::OpenWrt(_) => "openwrt",
         }
     }
 }
@@ -159,6 +163,7 @@ impl From<&DeviceEntry> for DeviceSummary {
             DeviceSettings::RobotVacuum(settings) => settings.ip.clone(),
             DeviceSettings::Gate(settings) => settings.property.clone(),
             DeviceSettings::Pixel(settings) => settings.address(),
+            DeviceSettings::OpenWrt(settings) => settings.host.clone(),
         };
         Self {
             id: device.id.clone(),
@@ -383,6 +388,7 @@ fn validate(config: &AppConfig) -> Result<(), String> {
             DeviceSettings::Tv(settings) => settings.validate()?,
             DeviceSettings::Frog(settings) => settings.validate()?,
             DeviceSettings::Pixel(settings) => settings.validate()?,
+            DeviceSettings::OpenWrt(settings) => { if settings.host.trim().is_empty() || settings.port == 0 || settings.username.trim().is_empty() { return Err("Invalid OpenWrt settings".into()); } }
             DeviceSettings::BoschDishwasher(settings) => settings.validate()?,
             DeviceSettings::RobotVacuum(settings) => settings.validate()?,
             DeviceSettings::BedsideLamp(settings) => settings.validate()?,

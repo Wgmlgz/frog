@@ -139,7 +139,9 @@ impl Call {
             | PixelSendSms
             | PixelArm
             | PixelAudio
-            | PixelEnd => args["deviceId"].as_str(),
+            | PixelEnd
+            | FrogPeerState
+            | FrogPeerPower => args["deviceId"].as_str(),
             _ => None,
         }
     }
@@ -271,6 +273,12 @@ impl Call {
                     self.lamp(controller).await
                 }
                 RobotVacuum => { let path=path.clone(); let id=argument::<String>(args,"deviceId")?; let action=argument::<String>(args,"action")?; tokio::task::spawn_blocking(move || value(robot_vacuum::operate(&path,&id,action))).await.map_err(|_| "Vacuum request failed".to_owned())? },
+                FrogPeerState => value(frog::state_at(path, &argument::<String>(args, "deviceId")?).await),
+                FrogPeerPower => value(frog::power_at(
+                    path,
+                    &argument::<String>(args, "deviceId")?,
+                    argument(args, "action")?,
+                ).await),
             SetRobotVacuumConfig => value(robot_vacuum::write_config(path, &argument::<String>(args,"deviceId")?, argument(args,"name")?, argument(args,"address")?, argument(args,"device_id")?, argument(args,"token")?)),
                 SetBoschQuickPrograms => value(bosch_dishwasher::set_quick_programs(
                     path, &argument::<String>(args, "deviceId")?, argument(args, "programs")?,
@@ -350,7 +358,8 @@ impl Call {
             DeviceExecutors | SetDefaultDeviceExecutor | SetDeviceExecutorMode | GetLampConfig | SaveLampConfig | GetLampState
             | SetLampPower | SetLampBrightness | SetLampTemperature | SetLampRgb | AddPixel
             | UpdatePixel | PixelStatus | PixelInbox | PixelSendSms | PixelArm | PixelAudio
-            | PixelEnd | Intelpark | GateNumber | SaveBoschDishwasher | SetBoschQuickPrograms | BoschDishwasher => Some(result.await),
+            | PixelEnd | FrogPeerState | FrogPeerPower | Intelpark | GateNumber | SaveBoschDishwasher
+            | SetBoschQuickPrograms | BoschDishwasher => Some(result.await),
             _ => None,
         }
     }
@@ -551,7 +560,8 @@ pub(super) async fn route(
     } else {
         None
     };
-    let Some(target) = target.filter(|target| target.id != local) else {
+    let target = target.filter(|target| target.id != local);
+    let Some(target) = target else {
         return call.execute(controller, local).await;
     };
     if incoming {

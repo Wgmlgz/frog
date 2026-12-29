@@ -9,3 +9,5 @@ pub(crate) mod power;
 pub(crate) mod pixel;
 
 pub(crate) mod robot_vacuum;
+
+pub(crate) mod openwrt;

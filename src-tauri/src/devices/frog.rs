@@ -145,6 +145,13 @@ fn load(app: &AppHandle, id: &str) -> Result<FrogConfig, String> {
     }
 }
 
+fn load_path(path: &Path, id: &str) -> Result<FrogConfig, String> {
+    match &config::read_file(path)?.device(id)?.settings {
+        DeviceSettings::Frog(peer) => Ok(peer.clone()),
+        _ => Err("Selected device is not a Frog peer".into()),
+    }
+}
+
 #[tauri::command]
 pub(crate) fn get_frog_settings(app: AppHandle, device_id: String) -> Result<FrogSettings, String> {
     let peer = load(&app, &device_id)?;
@@ -251,7 +258,14 @@ pub(crate) async fn frog_peer_state(
     app: AppHandle,
     device_id: String,
 ) -> Result<FrogStatus, String> {
-    load(&app, &device_id)?.state(&config::path(&app)?).await
+    let path = config::path(&app)?;
+    state_at(&path, &device_id).await
+}
+
+pub(crate) async fn state_at(path: &Path, device_id: &str) -> Result<FrogStatus, String> {
+    let peer = load_path(path, device_id)?;
+    let state = peer.state(path).await?;
+    Ok(state)
 }
 
 #[tauri::command]
@@ -260,7 +274,14 @@ pub(crate) async fn frog_peer_power(
     device_id: String,
     action: PowerAction,
 ) -> Result<PowerResult, String> {
-    load(&app, &device_id)?
-        .run_power(&config::path(&app)?, action)
-        .await
+    let path = config::path(&app)?;
+    power_at(&path, &device_id, action).await
+}
+
+pub(crate) async fn power_at(
+    path: &Path,
+    device_id: &str,
+    action: PowerAction,
+) -> Result<PowerResult, String> {
+    load_path(path, device_id)?.run_power(path, action).await
 }

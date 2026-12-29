@@ -225,7 +225,7 @@ impl Controller {
         }
         let device = config.device(id).map_err(|error| ApiError(StatusCode::NOT_FOUND, error))?;
         Ok(match device.settings {
-            DeviceSettings::Frog(_) | DeviceSettings::Gate(_) => None,
+            DeviceSettings::Gate(_) => None,
             _ => configured_executor(config, local).await,
         })
     }

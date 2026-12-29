@@ -105,6 +105,9 @@ pub fn run() {
         config::full_sync::configure_config_sync,
         gate::copy_text,
         gate::dial_phone,
+        devices::openwrt::get_openwrt_settings,
+        devices::openwrt::save_openwrt,
+        devices::openwrt::openwrt_state,
     ]);
     builder
         .run(app_context())

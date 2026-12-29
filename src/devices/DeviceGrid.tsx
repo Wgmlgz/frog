@@ -20,7 +20,7 @@ const statusAppearance = {
 } satisfies Record<DeviceStatus, { label: string; className: string }>
 
 function DeviceCardContent({ device, status }: { device: Device; status: DeviceStatus }) {
-  const Icon = device.type === 'tv' ? Tv2 : device.type === 'frog' ? Monitor : device.type === 'pixel' ? Smartphone : device.type === 'gate' ? GateIcon : device.type === 'polaris_kettle' ? Coffee : device.type === 'bosch_dishwasher' ? WashingMachine : device.type === 'robot_vacuum' ? Bot : Lightbulb
+  const Icon = device.type === 'tv' ? Tv2 : device.type === 'frog' ? Monitor : device.type === 'pixel' ? Smartphone : device.type === 'gate' ? GateIcon : device.type === 'polaris_kettle' ? Coffee : device.type === 'bosch_dishwasher' ? WashingMachine : device.type === 'robot_vacuum' ? Bot : device.type === 'openwrt' ? Monitor : Lightbulb
   const appearance = statusAppearance[status]
   return <>
       <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${appearance.className}`}
