@@ -1,0 +1,14 @@
+services:
+  frog:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - frog-data:/data
+
+volumes:
+  frog-data:
+    name: frog-data
+    external: true
