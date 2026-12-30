@@ -37,16 +37,21 @@ struct QingpingReading {
     co2_ppm: u16,
 }
 
-// Qingping public binary MQTT protocol, CGA reports, TLV 0x85, sensor format 4.
+// Qingping public binary MQTT protocol v2, TLV 0x85, sensor format 4.
 fn parse_payload(payload: &[u8]) -> Option<QingpingReading> {
-    let [b'C', b'G', b'A', low, high, rest @ ..] = payload else {
+    let [b'C', b'G', b'A'..=b'D', low, high, rest @ ..] = payload else {
         return None;
     };
     let len = usize::from(u16::from_le_bytes([*low, *high]));
-    if rest.len() != len + 1 {
+    let (records, checksum) = rest.split_at_checked(len)?;
+    let checksum = u16::from_le_bytes(checksum.try_into().ok()?);
+    let expected = payload[..len + 5]
+        .iter()
+        .fold(0u16, |sum, &byte| sum.wrapping_add(u16::from(byte)));
+    if checksum != expected {
         return None;
     }
-    let mut records = &rest[..len];
+    let mut records = records;
     let mut latest: Option<QingpingReading> = None;
     while !records.is_empty() {
         let [key, low, high, rest @ ..] = records else {
@@ -243,7 +248,7 @@ mod tests {
         let payload = hex::decode(concat!(
             "4347415f00850b0097e0346b0409012c019a033802005d00610000110500312e392e39",
             "810200220189020052018a040046040000650100c16401006474020000007004000d000000",
-            "2c0100008b010001710400b5170000980600416d6f674f531d010000d5"
+            "2c0100008b010001710400b5170000980600416d6f674f531d010000d510"
         ))
         .unwrap();
         assert_eq!(
@@ -256,5 +261,8 @@ mod tests {
             })
         );
         assert_eq!(parse_payload(&payload[..payload.len() - 1]), None);
+        let mut corrupt = payload;
+        corrupt[5] ^= 1;
+        assert_eq!(parse_payload(&corrupt), None);
     }
 }
