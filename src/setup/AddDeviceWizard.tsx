@@ -11,6 +11,7 @@ import { BoschSettings } from '../devices/bosch/BoschDishwasher'
 import FrogSettings from '../devices/frog/FrogSettings'
 import PixelSetup from '../devices/pixel/PixelSetup'
 import GateIcon from '../devices/gate/GateIcon'
+import { QingpingSetup } from '../devices/qingping/QingpingPanel'
 import OpenWrtSetup from '../devices/openwrt/OpenWrtSetup'
 import { RobotVacuumSetup } from '../devices/robot-vacuum/RobotVacuumPanel'
 import { useState } from 'react'
@@ -30,6 +31,7 @@ export default function AddDeviceWizard({ onDone, onCancel, onAddGate }: { onDon
   const [addingBosch, setAddingBosch] = useState(false)
   const [addingFrog, setAddingFrog] = useState(false)
   const [addingRobot, setAddingRobot] = useState(false)
+  const [addingQingping, setAddingQingping] = useState(false)
   const [addingOpenWrt, setAddingOpenWrt] = useState(false)
   const [selected, setSelected] = useState<Candidate | null>(null)
   const [name, setName] = useState('')
@@ -93,6 +95,7 @@ export default function AddDeviceWizard({ onDone, onCancel, onAddGate }: { onDon
   if (addingBosch) return <BoschSettings onSaved={onDone} onCancel={() => setAddingBosch(false)} />
   if (addingPixel) return <PixelSetup onSaved={onDone} onCancel={() => setAddingPixel(false)} />
   if (addingFrog) return <FrogSettings onSaved={onDone} onCancel={() => setAddingFrog(false)} />
+  if (addingQingping) return <QingpingSetup onSaved={onDone} onCancel={() => setAddingQingping(false)} />
   if (addingOpenWrt) return <OpenWrtSetup onSaved={onDone} onCancel={() => setAddingOpenWrt(false)} />
   if (addingRobot) return <RobotVacuumSetup onSaved={onDone} onCancel={() => setAddingRobot(false)} />
 
@@ -111,6 +114,9 @@ export default function AddDeviceWizard({ onDone, onCancel, onAddGate }: { onDon
       <Button variant="outline" className="h-auto bg-card flex w-full items-center justify-start gap-3 p-5 text-left font-semibold" onClick={() => setAddingRobot(true)}><WashingMachine size={21} />Mi Robot Vacuum / Mop<ChevronRight size={18} className="ml-auto" /></Button>
       <Button variant="outline" className="h-auto bg-card flex w-full items-center justify-start gap-3 p-5 text-left font-semibold" onClick={() => setAddingBosch(true)}>
         <WashingMachine size={21} />Bosch dishwasher<ChevronRight size={18} className="ml-auto" />
+      </Button>
+      <Button variant="outline" className="h-auto bg-card flex w-full items-center justify-start gap-3 p-5 text-left font-semibold" onClick={() => setAddingQingping(true)}>
+        Qingping CO₂ monitor<ChevronRight size={18} className="ml-auto" />
       </Button>
       {!!accounts.data?.length && <Card className="gap-0 space-y-3 p-5">
         <div><h2 className="font-semibold">Saved Xiaomi account</h2>

@@ -33,7 +33,8 @@ fn run(config_path: &str, toggle: bool) -> Result<&'static str, String> {
             | DeviceSettings::Gate(_)
             | DeviceSettings::BoschDishwasher(_) | DeviceSettings::PolarisKettle(_)
             | DeviceSettings::Frog(_)
-            | DeviceSettings::RobotVacuum(_) | DeviceSettings::Pixel(_) => None,
+            | DeviceSettings::RobotVacuum(_) | DeviceSettings::Pixel(_)
+            | DeviceSettings::OpenWrt(_) | DeviceSettings::Qingping(_) => None,
         })
         .collect();
     if lamps.is_empty() {
@@ -206,7 +207,8 @@ pub extern "system" fn Java_com_wgmlgz_frog_tvpython_LampWidgetNative_devices(
                 DeviceSettings::Gate(_)
                 | DeviceSettings::BoschDishwasher(_) | DeviceSettings::PolarisKettle(_)
                 | DeviceSettings::Frog(_)
-                | DeviceSettings::RobotVacuum(_) | DeviceSettings::Pixel(_) => return None,
+                | DeviceSettings::RobotVacuum(_) | DeviceSettings::Pixel(_)
+                | DeviceSettings::OpenWrt(_) | DeviceSettings::Qingping(_) => return None,
             };
             Some(json!({"id":device.id,"name":device.name,"type":kind}))
         }).collect::<Vec<_>>() }))

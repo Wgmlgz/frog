@@ -1916,6 +1916,17 @@ dependencies = [
 
 [[package]]
 name = "flume"
+version = "0.11.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "da0e4dd2a88388a1f4ccc7c9ce104604dab68d9f408dc34cd45823d5a9069095"
+dependencies = [
+ "futures-core",
+ "futures-sink",
+ "spin",
+]
+
+[[package]]
+name = "flume"
 version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5e139bc46ca777eb5efaf62df0ab8cc5fd400866427e56c68b22e414e53bd3be"
@@ -2024,6 +2035,7 @@ dependencies = [
  "rc4",
  "regex",
  "reqwest 0.12.28",
+ "rumqttc",
  "russh",
  "semver",
  "serde",
@@ -3871,7 +3883,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ce8fbcff05ecc0559801370d5813fb22a1ea673631c8198b6d9eee45216303d1"
 dependencies = [
  "fastrand",
- "flume",
+ "flume 0.12.0",
  "if-addrs 0.15.0",
  "log",
  "mio",
@@ -5688,6 +5700,20 @@ dependencies = [
  "netlink-proto",
  "netlink-sys",
  "nix 0.30.1",
+ "thiserror 1.0.69",
+ "tokio",
+]
+
+[[package]]
+name = "rumqttc"
+version = "0.24.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1568e15fab2d546f940ed3a21f48bbbd1c494c90c99c4481339364a497f94a9"
+dependencies = [
+ "bytes",
+ "flume 0.11.1",
+ "futures-util",
+ "log",
  "thiserror 1.0.69",
  "tokio",
 ]

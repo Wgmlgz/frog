@@ -41,7 +41,9 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(std::sync::Arc::new(gate_media::Media::default()))
         .manage(frog_api::ApiState::default())
+        .manage(devices::qingping::Subscriptions::default())
         .setup(|app| {
+            tauri::async_runtime::spawn(devices::qingping::monitor(app.handle().clone()));
             tauri::async_runtime::spawn(frog_api::start(app.handle().clone()));
             Ok(())
         })
@@ -108,6 +110,9 @@ pub fn run() {
         devices::openwrt::get_openwrt_settings,
         devices::openwrt::save_openwrt,
         devices::openwrt::openwrt_state,
+        devices::qingping::qingping_status,
+        devices::qingping::qingping_settings,
+        devices::qingping::save_qingping,
     ]);
     builder
         .run(app_context())

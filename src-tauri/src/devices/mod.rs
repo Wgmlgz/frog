@@ -11,3 +11,4 @@ pub(crate) mod pixel;
 pub(crate) mod robot_vacuum;
 
 pub(crate) mod openwrt;
+pub(crate) mod qingping;

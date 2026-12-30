@@ -255,6 +255,7 @@ pub(super) async fn supervise(controller: Arc<Controller>) {
     }
 }
 
+#[allow(unreachable_code)]
 #[derive(NetworkBehaviour)]
 struct Network {
     relay_client: relay::client::Behaviour,
@@ -313,7 +314,7 @@ async fn run(
             ),
             streams: libp2p_stream::Behaviour::new(),
         })
-        .map_err(|e| e.to_string())?
+        .unwrap_or_else(|error| match error {})
         .with_swarm_config(|config| config.with_idle_connection_timeout(Duration::from_secs(30)))
         .build();
     if let Settings::HostRelay { address, .. } = &settings {

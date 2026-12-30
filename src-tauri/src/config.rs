@@ -118,6 +118,7 @@ pub(crate) enum DeviceSettings {
     Pixel(PixelConfig),
     #[serde(rename = "openwrt")]
     OpenWrt(OpenWrtConfig),
+    Qingping(crate::devices::qingping::Settings),
 }
 
 impl DeviceSettings {
@@ -133,6 +134,7 @@ impl DeviceSettings {
             Self::Gate(_) => "gate",
             Self::Pixel(_) => "pixel",
             Self::OpenWrt(_) => "openwrt",
+            Self::Qingping(_) => "qingping",
         }
     }
 }
@@ -164,6 +166,7 @@ impl From<&DeviceEntry> for DeviceSummary {
             DeviceSettings::Gate(settings) => settings.property.clone(),
             DeviceSettings::Pixel(settings) => settings.address(),
             DeviceSettings::OpenWrt(settings) => settings.host.clone(),
+            DeviceSettings::Qingping(settings) => settings.host.clone(),
         };
         Self {
             id: device.id.clone(),
@@ -385,6 +388,7 @@ fn validate(config: &AppConfig) -> Result<(), String> {
             return Err("Device name must be 1 to 80 characters".into());
         }
         match &device.settings {
+            DeviceSettings::Qingping(settings) => settings.validate()?,
             DeviceSettings::Tv(settings) => settings.validate()?,
             DeviceSettings::Frog(settings) => settings.validate()?,
             DeviceSettings::Pixel(settings) => settings.validate()?,
